@@ -1,0 +1,7 @@
+{
+  "version": "0.2.0",
+  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-app-0.2.0.zip",
+  "sha256": "6719a8ff22e99dc50eaba8e3c91c15eb24915e88ebd252782af6586014fe8dac",
+  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-0.2.0-portable.zip",
+  "portable_sha256": "d769337dc3d7e82814f3a4ed46dad366e4eeb6ce01da6f4d564dbcc6ee4a61ad"
+}

@@ -1,0 +1,389 @@
+"""Thin ctypes layer over user32 / kernel32 / dwmapi: windows, processes, mouse and keyboard.
+Windows only. Kept free of COM so it can be used from any thread."""
+from __future__ import annotations
+
+import ctypes
+import os
+import time
+from ctypes import wintypes
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+try:
+    dwmapi = ctypes.WinDLL("dwmapi")
+except OSError:  # pragma: no cover
+    dwmapi = None
+
+ULONG_PTR = ctypes.c_size_t
+HWND = wintypes.HWND
+
+# ---------------------------------------------------------------- prototypes
+
+def _proto(fn, res, *args):
+    fn.restype = res
+    fn.argtypes = list(args)
+    return fn
+
+_proto(user32.GetForegroundWindow, HWND)
+_proto(user32.SetForegroundWindow, wintypes.BOOL, HWND)
+_proto(user32.BringWindowToTop, wintypes.BOOL, HWND)
+_proto(user32.ShowWindow, wintypes.BOOL, HWND, ctypes.c_int)
+_proto(user32.IsIconic, wintypes.BOOL, HWND)
+_proto(user32.IsWindow, wintypes.BOOL, HWND)
+_proto(user32.IsWindowVisible, wintypes.BOOL, HWND)
+_proto(user32.GetWindowTextLengthW, ctypes.c_int, HWND)
+_proto(user32.GetWindowTextW, ctypes.c_int, HWND, wintypes.LPWSTR, ctypes.c_int)
+_proto(user32.GetClassNameW, ctypes.c_int, HWND, wintypes.LPWSTR, ctypes.c_int)
+_proto(user32.GetWindowRect, wintypes.BOOL, HWND, ctypes.POINTER(wintypes.RECT))
+_proto(user32.GetWindowThreadProcessId, wintypes.DWORD, HWND, ctypes.POINTER(wintypes.DWORD))
+_proto(user32.GetAncestor, HWND, HWND, ctypes.c_uint)
+_proto(user32.GetWindow, HWND, HWND, ctypes.c_uint)
+_proto(user32.WindowFromPoint, HWND, wintypes.POINT)
+_proto(user32.GetCursorPos, wintypes.BOOL, ctypes.POINTER(wintypes.POINT))
+_proto(user32.SetCursorPos, wintypes.BOOL, ctypes.c_int, ctypes.c_int)
+_proto(user32.GetWindowLongW, ctypes.c_long, HWND, ctypes.c_int)
+_proto(user32.SetWindowDisplayAffinity, wintypes.BOOL, HWND, wintypes.DWORD)
+_proto(user32.GetSystemMetrics, ctypes.c_int, ctypes.c_int)
+_proto(user32.AttachThreadInput, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD, wintypes.BOOL)
+_proto(kernel32.GetCurrentThreadId, wintypes.DWORD)
+_proto(kernel32.OpenProcess, wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+_proto(kernel32.CloseHandle, wintypes.BOOL, wintypes.HANDLE)
+_proto(kernel32.QueryFullProcessImageNameW, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD,
+       wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, HWND, wintypes.LPARAM)
+_proto(user32.EnumWindows, wintypes.BOOL, WNDENUMPROC, wintypes.LPARAM)
+
+GA_ROOT, GA_ROOTOWNER = 2, 3
+GW_OWNER = 4
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW = 0x00000080
+SW_RESTORE = 9
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+WDA_EXCLUDEFROMCAPTURE = 0x11
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
+DWMWA_CLOAKED = 14
+
+OWN_PID = os.getpid()
+
+
+def set_dpi_aware() -> None:
+    """Physical pixels everywhere (UIA rectangles, cursor, screenshots must agree)."""
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
+        return
+    except Exception:
+        pass
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- windows & processes
+
+def hwnd_int(h) -> int:
+    return int(h or 0)
+
+
+def foreground() -> int:
+    return hwnd_int(user32.GetForegroundWindow())
+
+
+def root(hwnd: int) -> int:
+    return hwnd_int(user32.GetAncestor(hwnd, GA_ROOT)) or hwnd
+
+
+def title(hwnd: int) -> str:
+    n = user32.GetWindowTextLengthW(hwnd)
+    buf = ctypes.create_unicode_buffer(n + 1)
+    user32.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def class_name(hwnd: int) -> str:
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, buf, 256)
+    return buf.value
+
+
+def rect(hwnd: int) -> tuple[int, int, int, int]:
+    r = wintypes.RECT()
+    if dwmapi is not None:
+        try:
+            if dwmapi.DwmGetWindowAttribute(HWND(hwnd), DWMWA_EXTENDED_FRAME_BOUNDS,
+                                            ctypes.byref(r), ctypes.sizeof(r)) == 0:
+                return r.left, r.top, r.right, r.bottom
+        except Exception:
+            pass
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def pid_of(hwnd: int) -> int:
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def thread_of(hwnd: int) -> int:
+    return user32.GetWindowThreadProcessId(hwnd, None)
+
+
+def process_path(pid: int) -> str:
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        n = wintypes.DWORD(1024)
+        if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return buf.value
+        return ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def process_name(pid: int) -> str:
+    return os.path.basename(process_path(pid)).lower()
+
+
+def is_own(hwnd: int) -> bool:
+    return pid_of(hwnd) == OWN_PID
+
+
+def is_cloaked(hwnd: int) -> bool:
+    if dwmapi is None:
+        return False
+    v = ctypes.c_int(0)
+    try:
+        dwmapi.DwmGetWindowAttribute(HWND(hwnd), DWMWA_CLOAKED, ctypes.byref(v), ctypes.sizeof(v))
+    except Exception:
+        return False
+    return v.value != 0
+
+
+def is_app_window(hwnd: int) -> bool:
+    """A window you'd see in Alt+Tab: visible, titled, not a tool window, not cloaked."""
+    if not user32.IsWindowVisible(hwnd) or is_cloaked(hwnd):
+        return False
+    if user32.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW:
+        return False
+    if hwnd_int(user32.GetWindow(hwnd, GW_OWNER)):
+        return False
+    if not title(hwnd).strip():
+        return False
+    l, t, r, b = rect(hwnd)
+    return r - l > 40 and b - t > 30
+
+
+def app_windows() -> list[int]:
+    """Top-level app windows in Z order (front first)."""
+    out: list[int] = []
+
+    def cb(h, _):
+        hv = hwnd_int(h)
+        if is_app_window(hv):
+            out.append(hv)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return out
+
+
+def force_foreground(hwnd: int) -> bool:
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    fg = foreground()
+    cur = kernel32.GetCurrentThreadId()
+    fg_thread = thread_of(fg) if fg else 0
+    attached = False
+    if fg_thread and fg_thread != cur:
+        attached = bool(user32.AttachThreadInput(cur, fg_thread, True))
+    try:
+        # An Alt tap makes Windows accept the focus change from a background process.
+        key_vk(VK["alt"], True)
+        key_vk(VK["alt"], False)
+        user32.BringWindowToTop(hwnd)
+        ok = bool(user32.SetForegroundWindow(hwnd))
+    finally:
+        if attached:
+            user32.AttachThreadInput(cur, fg_thread, False)
+    time.sleep(0.15)
+    return ok or root(foreground()) == root(hwnd)
+
+
+def window_at(x: int, y: int) -> int:
+    return root(hwnd_int(user32.WindowFromPoint(wintypes.POINT(x, y))))
+
+
+def cursor() -> tuple[int, int]:
+    p = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+def exclude_from_capture(hwnd: int) -> bool:
+    """Keeps WindowsAgent's own windows out of screenshots (Windows 10 2004+)."""
+    try:
+        return bool(user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE))
+    except Exception:
+        return False
+
+
+def virtual_screen() -> tuple[int, int, int, int]:
+    x, y = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)
+    w, h = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)
+    return x, y, x + w, y + h
+
+
+# ---------------------------------------------------------------- SendInput
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
+
+
+_proto(user32.SendInput, wintypes.UINT, wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+
+INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
+KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x1, 0x2, 0x4
+MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x2, 0x4
+MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP = 0x8, 0x10
+MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL = 0x800, 0x1000
+WHEEL_DELTA = 120
+
+
+def _send(*inputs: INPUT) -> bool:
+    arr = (INPUT * len(inputs))(*inputs)
+    return user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)) == len(inputs)
+
+
+def _mouse(flags: int, data: int = 0) -> INPUT:
+    i = INPUT(type=INPUT_MOUSE)
+    i.u.mi = MOUSEINPUT(0, 0, ctypes.c_uint32(data).value, flags, 0, 0)
+    return i
+
+
+def _key(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
+    i = INPUT(type=INPUT_KEYBOARD)
+    i.u.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+    return i
+
+
+def move(x: int, y: int) -> None:
+    user32.SetCursorPos(int(x), int(y))
+
+
+def click(x: int, y: int, button: str = "left", double: bool = False) -> bool:
+    move(x, y)
+    time.sleep(0.05)
+    down, up = ((MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) if button == "right"
+                else (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP))
+    ok = _send(_mouse(down), _mouse(up))
+    if double:
+        time.sleep(0.06)
+        ok = _send(_mouse(down), _mouse(up)) and ok
+    return ok
+
+
+def wheel(x: int, y: int, direction: str, notches: int) -> bool:
+    move(x, y)
+    time.sleep(0.03)
+    ok = True
+    for _ in range(max(1, notches)):
+        if direction in ("up", "down"):
+            ok = _send(_mouse(MOUSEEVENTF_WHEEL, WHEEL_DELTA if direction == "up" else -WHEEL_DELTA)) and ok
+        else:
+            ok = _send(_mouse(MOUSEEVENTF_HWHEEL, WHEEL_DELTA if direction == "right" else -WHEEL_DELTA)) and ok
+        time.sleep(0.03)
+    return ok
+
+
+VK = {
+    "backspace": 0x08, "tab": 0x09, "enter": 0x0D, "return": 0x0D, "shift": 0x10, "ctrl": 0x11,
+    "control": 0x11, "alt": 0x12, "pause": 0x13, "capslock": 0x14, "esc": 0x1B, "escape": 0x1B,
+    "space": 0x20, "pageup": 0x21, "pgup": 0x21, "pagedown": 0x22, "pgdn": 0x22, "end": 0x23,
+    "home": 0x24, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "printscreen": 0x2C,
+    "insert": 0x2D, "ins": 0x2D, "delete": 0x2E, "del": 0x2E, "win": 0x5B, "windows": 0x5B,
+    "lwin": 0x5B, "apps": 0x5D, "menu": 0x5D,
+    ";": 0xBA, "=": 0xBB, "plus": 0xBB, ",": 0xBC, "comma": 0xBC, "-": 0xBD, "minus": 0xBD,
+    ".": 0xBE, "period": 0xBE, "/": 0xBF, "`": 0xC0, "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE,
+    "volumemute": 0xAD, "volumedown": 0xAE, "volumeup": 0xAF,
+}
+for _i in range(26):
+    VK[chr(ord("a") + _i)] = 0x41 + _i
+for _i in range(10):
+    VK[str(_i)] = 0x30 + _i
+for _i in range(1, 25):
+    VK[f"f{_i}"] = 0x6F + _i
+EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5D}
+
+
+def key_vk(vk: int, down: bool) -> bool:
+    flags = (0 if down else KEYEVENTF_KEYUP) | (KEYEVENTF_EXTENDEDKEY if vk in EXTENDED else 0)
+    return _send(_key(vk=vk, flags=flags))
+
+
+def parse_keys(keys: str) -> list[int] | None:
+    parts = [p for p in keys.lower().replace(" ", "").split("+") if p]
+    if not parts and "+" in keys:
+        parts = ["plus"]
+    vks = []
+    for p in parts:
+        if p not in VK:
+            return None
+        vks.append(VK[p])
+    return vks or None
+
+
+def press_combo(keys: str) -> bool:
+    vks = parse_keys(keys)
+    if not vks:
+        return False
+    for vk in vks:
+        key_vk(vk, True)
+        time.sleep(0.02)
+    for vk in reversed(vks):
+        key_vk(vk, False)
+        time.sleep(0.02)
+    return True
+
+
+def type_unicode(text: str) -> bool:
+    """Types any text (Hindi included) as Unicode key events. '\\n' becomes Shift+Enter so a chat
+    box never sends a message mid-text; Enter is a separate, gated action."""
+    ok = True
+    for ch in text:
+        if ch == "\r":
+            continue
+        if ch == "\n":
+            ok = press_combo("shift+enter") and ok
+            continue
+        data = ch.encode("utf-16-le")
+        for k in range(0, len(data), 2):
+            unit = int.from_bytes(data[k:k + 2], "little")
+            ok = _send(_key(scan=unit, flags=KEYEVENTF_UNICODE),
+                       _key(scan=unit, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)) and ok
+        time.sleep(0.004)
+    return ok

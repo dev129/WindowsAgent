@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+keys.json
+settings.json
+*.log
+build/out/

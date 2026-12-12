@@ -1,0 +1,196 @@
+"""What one read of the target window looks like. Pure Python (no Windows imports)."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import safety
+
+MAX_LABEL = 120
+MAX_VALUE = 160
+
+# UI Automation control type ids -> short names
+CONTROL_TYPES = {
+    50000: "Button", 50001: "Calendar", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit",
+    50005: "Link", 50006: "Image", 50007: "ListItem", 50008: "List", 50009: "Menu",
+    50010: "MenuBar", 50011: "MenuItem", 50012: "ProgressBar", 50013: "RadioButton",
+    50014: "ScrollBar", 50015: "Slider", 50016: "Spinner", 50017: "StatusBar", 50018: "Tab",
+    50019: "TabItem", 50020: "Text", 50021: "ToolBar", 50022: "ToolTip", 50023: "Tree",
+    50024: "TreeItem", 50025: "Custom", 50026: "Group", 50027: "Thumb", 50028: "DataGrid",
+    50029: "DataItem", 50030: "Document", 50031: "SplitButton", 50032: "Window", 50033: "Pane",
+    50034: "Header", 50035: "HeaderItem", 50036: "Table", 50037: "TitleBar", 50038: "Separator",
+    50039: "SemanticZoom", 50040: "AppBar",
+}
+# Containers that only clutter the list when they have no name.
+SKIP_UNNAMED = {"Pane", "Group", "Custom", "Window", "Separator", "ScrollBar", "Thumb", "TitleBar",
+                "ToolBar", "StatusBar", "MenuBar", "Header", "Table", "DataGrid", "Tree", "List",
+                "Tab", "Menu", "Image", "Text", "Document"}
+INTERACTIVE = {"Button", "CheckBox", "ComboBox", "Edit", "Link", "ListItem", "MenuItem",
+               "RadioButton", "Slider", "Spinner", "TabItem", "TreeItem", "SplitButton",
+               "DataItem", "HeaderItem"}
+
+
+@dataclass
+class UiElement:
+    id: int
+    ctype: str
+    name: str = ""
+    value: str = ""
+    automation_id: str = ""
+    help_text: str = ""
+    rect: tuple[int, int, int, int] = (0, 0, 0, 0)  # screen px: left, top, right, bottom
+    enabled: bool = True
+    focused: bool = False
+    focusable: bool = False
+    is_password: bool = False
+    editable: bool = False
+    checked: bool | None = None
+    selected: bool | None = None
+    expanded: bool | None = None
+    patterns: frozenset = frozenset()  # e.g. {"invoke", "value", "toggle", ...}
+    is_secret: bool = False
+    ref: Any = None  # live UIA element on Windows; None in tests
+
+    @property
+    def label(self) -> str:
+        return (self.name or self.help_text or self.automation_id or "").strip()
+
+    @property
+    def center(self) -> tuple[int, int]:
+        l, t, r, b = self.rect
+        return (l + r) // 2, (t + b) // 2
+
+    def contains(self, x: int, y: int) -> bool:
+        l, t, r, b = self.rect
+        return l <= x < r and t <= y < b
+
+
+@dataclass
+class Screen:
+    process: str  # e.g. "chrome.exe"
+    app_label: str  # e.g. "Google Chrome"
+    title: str
+    hwnd: int
+    rect: tuple[int, int, int, int]  # window rect, screen px
+    elements: list[UiElement] = field(default_factory=list)
+    url: str = ""
+    own_app: bool = False
+    truncated: int = 0  # elements left out because of the cap
+    scale: float = 1.0  # view px per screen px
+
+    # ---- derived flags (computed once in finalize) ----
+    has_password_field: bool = False
+    has_secret_field: bool = False
+    has_editable: bool = False
+    raw_text: str = ""
+
+    def finalize(self, view_max: int = 1280) -> "Screen":
+        l, t, r, b = self.rect
+        w, h = max(1, r - l), max(1, b - t)
+        self.scale = min(1.0, view_max / max(w, h))
+        for el in self.elements:
+            el.is_secret = safety.is_secret_field(
+                el.is_password, el.editable, " ".join([el.name, el.automation_id, el.help_text]))
+            if el.is_password:
+                self.has_password_field = True
+            if el.is_secret:
+                self.has_secret_field = True
+            if el.editable:
+                self.has_editable = True
+        self.raw_text = "\n".join([self.title] + [f"{e.name} {e.value}" for e in self.elements])
+        return self
+
+    # ---- coordinates ----
+    def to_view(self, x: int, y: int) -> tuple[int, int]:
+        return round((x - self.rect[0]) * self.scale), round((y - self.rect[1]) * self.scale)
+
+    def to_screen(self, vx: int, vy: int) -> tuple[int, int]:
+        return round(self.rect[0] + vx / self.scale), round(self.rect[1] + vy / self.scale)
+
+    @property
+    def view_size(self) -> tuple[int, int]:
+        l, t, r, b = self.rect
+        return round((r - l) * self.scale), round((b - t) * self.scale)
+
+    def element(self, eid: int) -> UiElement | None:
+        if eid <= 0:
+            return None
+        for e in self.elements:
+            if e.id == eid:
+                return e
+        return None
+
+    def elements_at_view(self, vx: int, vy: int) -> list[UiElement]:
+        x, y = self.to_screen(vx, vy)
+        hits = [e for e in self.elements if e.contains(x, y)]
+        # smallest first = most specific
+        hits.sort(key=lambda e: (e.rect[2] - e.rect[0]) * (e.rect[3] - e.rect[1]))
+        return hits
+
+    def focused_element(self) -> UiElement | None:
+        for e in self.elements:
+            if e.focused:
+                return e
+        return None
+
+    # ---- prompt text ----
+    def to_prompt_text(self) -> str:
+        vw, vh = self.view_size
+        head = [f'App: {self.app_label} ({self.process})', f'Window: "{safety.mask_secrets(self.title)}"']
+        if self.url:
+            head.append(f"URL: {safety.mask_secrets(self.url)}")
+        head.append(f"View size: {vw}x{vh} (coordinates below are in this view)")
+        lines = []
+        for e in self.elements:
+            lines.append(self._line(e))
+        if self.truncated:
+            lines.append(f"(+{self.truncated} more elements not listed; scroll or use a more specific step)")
+        if not lines:
+            lines.append("(no readable elements; try wait, read_screen, or turn on screenshots in Settings)")
+        return "<screen>\n" + "\n".join(head) + "\n" + "\n".join(lines) + "\n</screen>"
+
+    def _line(self, e: UiElement) -> str:
+        cx, cy = self.to_view(*e.center)
+        name = safety.mask_secrets(e.name)[:MAX_LABEL]
+        parts = [f"[{e.id}] {e.ctype}"]
+        if name:
+            parts.append(f'"{name}"')
+        elif e.automation_id and e.ctype in INTERACTIVE:
+            parts.append(f"id={e.automation_id[:40]}")
+        if e.is_password:
+            parts.append("[hidden password field]")
+        elif e.is_secret:
+            parts.append("[hidden sensitive field]")
+        elif e.value and e.value != e.name:
+            parts.append(f'value="{safety.mask_secrets(e.value)[:MAX_VALUE]}"')
+        flags = []
+        if e.editable:
+            flags.append("editable")
+        if e.focused:
+            flags.append("focused")
+        if not e.enabled:
+            flags.append("disabled")
+        if e.checked is not None:
+            flags.append("checked" if e.checked else "unchecked")
+        if e.selected:
+            flags.append("selected")
+        if e.expanded is not None:
+            flags.append("expanded" if e.expanded else "collapsed")
+        if flags:
+            parts.append(" ".join(flags))
+        parts.append(f"({cx},{cy})")
+        return " ".join(parts)
+
+
+def keep_element(ctype: str, name: str, value: str, focusable: bool, patterns: frozenset, rect) -> bool:
+    """Filter for the flattened list: drop unnamed containers and zero-size items."""
+    l, t, r, b = rect
+    if r - l < 2 or b - t < 2:
+        return False
+    if ctype in INTERACTIVE:
+        return True
+    if name.strip() or value.strip():
+        return ctype not in {"Separator", "ScrollBar", "Thumb"}
+    if ctype in SKIP_UNNAMED:
+        return bool(patterns & {"invoke", "toggle", "selection_item"})
+    return focusable
