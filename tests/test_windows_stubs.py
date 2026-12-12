@@ -52,7 +52,9 @@ def test_parse_keys():
     assert W.parse_keys("ctrl+banana") is None
 
 
-def test_type_unicode_sends_hindi_and_newline_as_shift_enter():
+def test_type_unicode_sends_hindi_and_newline_as_shift_enter(monkeypatch):
+    # Always record instead of sending, so on real Windows nothing is typed into the desktop.
+    monkeypatch.setattr(W, "user32", _Dll(CALLS))
     CALLS.clear()
     assert W.type_unicode("नमस्ते\nok")
     sends = [c for c in CALLS if c[0] == "SendInput"]
