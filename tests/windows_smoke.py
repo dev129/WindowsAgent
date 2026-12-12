@@ -14,6 +14,7 @@ from windowsagent.uia import WindowsDevice  # noqa: E402
 
 def main():
     assert os.name == "nt"
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # CI console is cp1252
     W.set_dpi_aware()
     p = subprocess.Popen(["notepad.exe"])
     time.sleep(3)
