@@ -31,7 +31,10 @@ def main():
         print(s.to_prompt_text()[:2000])
         edit = [e for e in s.elements if e.editable]
         assert edit, "no editable element in Notepad"
-        assert dev.type_text(edit[0], "namaste नमस्ते 123", False)
+        typed = dev.type_text(edit[0], "namaste नमस्ते 123", False)
+        f = dev.focused_element()
+        print("typed:", typed, "focused after:", f and (f.ctype, f.name, f.editable))
+        assert typed
         time.sleep(0.5)
         s2 = dev.snapshot()
         txt = s2.to_prompt_text()

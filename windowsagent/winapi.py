@@ -194,21 +194,29 @@ def app_windows() -> list[int]:
     return out
 
 
+VK_F24 = 0x87
+
+
 def force_foreground(hwnd: int) -> bool:
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, SW_RESTORE)
     fg = foreground()
+    if fg and root(fg) == root(hwnd):
+        return True
     cur = kernel32.GetCurrentThreadId()
     fg_thread = thread_of(fg) if fg else 0
     attached = False
     if fg_thread and fg_thread != cur:
         attached = bool(user32.AttachThreadInput(cur, fg_thread, True))
     try:
-        # An Alt tap makes Windows accept the focus change from a background process.
-        key_vk(VK["alt"], True)
-        key_vk(VK["alt"], False)
         user32.BringWindowToTop(hwnd)
         ok = bool(user32.SetForegroundWindow(hwnd))
+        if not ok:
+            # Tapping an unused key (F24) gives this process the last input, which lifts Windows'
+            # focus lock. An Alt tap would do the same but puts apps like Notepad in menu mode.
+            key_vk(VK_F24, True)
+            key_vk(VK_F24, False)
+            ok = bool(user32.SetForegroundWindow(hwnd))
     finally:
         if attached:
             user32.AttachThreadInput(cur, fg_thread, False)
