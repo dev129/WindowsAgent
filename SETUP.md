@@ -1,10 +1,11 @@
-# WindowsAgent 0.2.0 — setup (5 minutes)
+# WindowsAgent 0.2.1 — setup (5 minutes)
 
 Your own Claude Duet-style assistant for the laptop: you type (or speak) a task, it opens apps,
 reads the window, clicks and types for you. Logins, passwords, OTPs and payments stay yours.
 
 ## Install
-1. Download `WindowsAgent-0.2.0-portable.zip` (47 MB).
+1. Download `WindowsAgent-0.2.1-portable.zip` (47 MB) from
+   https://github.com/dev129/WindowsAgent/raw/main/dist/WindowsAgent-0.2.1-portable.zip
 2. Right-click the zip > **Properties** > tick **Unblock** (if shown) > OK.
    This stops Windows from blocking the files inside.
 3. Right-click > **Extract All…** into `Documents` (not Program Files, the app updates itself there).
@@ -72,7 +73,9 @@ just says it couldn't check.
   too, or don't run that app as admin (Windows blocks normal apps from controlling admin apps).
 - Login/UAC prompts (the dimmed "Do you want to allow…" screen) are always yours.
 
-## Not tested yet
-This build was made and unit-tested on Linux (24 tests: safety gate, agent loop, Gemini and Ollama adapters,
-UI Automation conversion). It has **not been run on a real Windows laptop yet**. The first real run
-may need a fix or two; send me what the chat or crash.log says.
+## Testing so far
+24 unit tests (safety gate, agent loop, Gemini and Ollama adapters, UI Automation conversion) run on
+Linux and on a real Windows machine on GitHub. The Windows smoke test opens Notepad, reads it, types
+Hindi + English and reads it back. The chat window and live AI calls haven't been run on your laptop yet;
+if something breaks, send me what the chat or crash.log says.
+
