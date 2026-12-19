@@ -951,6 +951,7 @@ class AgentApp(wx.App):
         from . import shortcuts
         try:
             AS.migrate(launch_command())
+            updater.sync_installed_version(VERSION)  # installed with the installer/winget: keep its version right
             msg = shortcuts.ensure_start_menu(launch_command(), self.settings)
         except Exception:  # noqa: BLE001 - never block start-up on a shortcut
             return

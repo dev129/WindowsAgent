@@ -168,6 +168,28 @@ def prepare_full(info: dict) -> Path:
     return script
 
 
+INSTALLER_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
+
+
+def sync_installed_version(v: str, root: Path | None = None) -> bool:
+    """When Rovy was installed with the installer (or winget), keep the version that Windows and winget see
+    equal to the running one after a self-update, so `winget upgrade` doesn't offer the same version again."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, INSTALLER_KEY, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
+            loc = str(winreg.QueryValueEx(k, "InstallLocation")[0])
+            here = (root or portable_root()).resolve()
+            if not loc or Path(loc).resolve() != here:
+                return False  # another copy (e.g. the portable zip) updated itself: not the installed one
+            winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, v)
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Rovy")
+        return True
+    except OSError:
+        return False
+
+
 def can_self_update() -> bool:
     return not getattr(sys, "frozen", False) and (app_root() / "run.pyw").exists()
 
@@ -196,4 +218,5 @@ def apply(info: dict) -> str:
         raise
     shutil.rmtree(stage, ignore_errors=True)
     shutil.rmtree(old, ignore_errors=True)
+    sync_installed_version(str(info["version"]))
     return str(info["version"])

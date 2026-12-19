@@ -1,0 +1,79 @@
+name: installer
+# Builds the Rovy installer (for winget), installs it silently, checks what winget will see,
+# validates the winget manifests, uninstalls. Publishes nothing.
+on:
+  push:
+    paths: ["build/rovy.iss", "build/winget_manifest.py", "build/winget_check.py", "dist/Rovy-*-portable.zip", ".github/workflows/installer.yml"]
+  workflow_dispatch:
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          if (-not (Test-Path $iscc)) { throw "ISCC not found" }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+      - name: Build Rovy-x.y.z-setup.exe from the portable zip
+        shell: pwsh
+        run: |
+          $v = python -c "import sys; sys.path.insert(0,'.'); import windowsagent; print(windowsagent.VERSION)"
+          "VER=$v" >> $env:GITHUB_ENV
+          Expand-Archive "dist\Rovy-$v-portable.zip" -DestinationPath C:\rovysrc
+          & $env:ISCC /Q "/DSrcDir=C:\rovysrc\Rovy" "/DAppVer=$v" "/DOutDir=$PWD\out" build\rovy.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out
+          $sha = (Get-FileHash "out\Rovy-$v-setup.exe" -Algorithm SHA256).Hash
+          "SETUP_SHA256 $sha"
+          "SHA=$sha" >> $env:GITHUB_ENV
+      - name: Silent install (what winget runs)
+        shell: pwsh
+        run: |
+          $p = Start-Process "out\Rovy-$env:VER-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          "exit code $($p.ExitCode)"; if ($p.ExitCode) { exit 1 }
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
+          $e = Get-ItemProperty $k
+          "ARP DisplayName=$($e.DisplayName) DisplayVersion=$($e.DisplayVersion) Publisher=$($e.Publisher) InstallLocation=$($e.InstallLocation)"
+          if ($e.DisplayVersion -ne $env:VER) { exit 1 }
+          $app = Join-Path $e.InstallLocation "app"
+          & (Join-Path $e.InstallLocation "python\python.exe") -c "import sys; sys.path.insert(0, r'$app'); import windowsagent, wx.html2 as H; print('installed app', windowsagent.APP_NAME, windowsagent.VERSION, 'webview2', H.WebView.IsBackendAvailable(H.WebViewBackendEdge))"
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Rovy.lnk")) { throw "no Start menu entry" }
+          "start menu entry ok"
+      - name: Built-in updater keeps winget's version in sync
+        shell: pwsh
+        run: |
+          $e = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
+          $app = Join-Path $e.InstallLocation "app"
+          & (Join-Path $e.InstallLocation "python\python.exe") -c "import sys; sys.path.insert(0, r'$app'); from windowsagent import updater; print('installed copy synced:', updater.sync_installed_version('9.9.9')); from pathlib import Path; print('other copy ignored:', not updater.sync_installed_version('1.0.0', Path(r'C:\elsewhere')))"
+          $v = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1").DisplayVersion
+          "DisplayVersion after self-update: $v"; if ($v -ne "9.9.9") { exit 1 }
+      - name: winget manifests (validate)
+        shell: pwsh
+        run: |
+          python build/winget_manifest.py --version $env:VER --sha256 $env:SHA --out wg
+          Get-ChildItem -Recurse wg | Select-Object FullName
+          $dir = "wg\d\Dev129\Rovy\$env:VER"
+          Get-Content "$dir\*.yaml"
+          if (Get-Command winget -ErrorAction SilentlyContinue) { winget validate --manifest $dir; "winget validate exit $LASTEXITCODE" } else { "winget CLI not on this runner" }
+          pip install -q jsonschema pyyaml
+          python build/winget_check.py $dir
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Upgrade over itself, then uninstall (keeps %APPDATA%\Rovy)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "$env:APPDATA\Rovy" -Force | Out-Null; "keep" | Out-File "$env:APPDATA\Rovy\keep.txt"
+          $p = Start-Process "out\Rovy-$env:VER-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru; "reinstall exit $($p.ExitCode)"
+          $e = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
+          "after reinstall DisplayVersion=$($e.DisplayVersion)"
+          $u = Join-Path $e.InstallLocation "unins000.exe"
+          $p = Start-Process $u -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru; "uninstall exit $($p.ExitCode)"
+          Start-Sleep 3
+          "ARP entry gone: $(-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1'))"
+          "settings kept: $(Test-Path "$env:APPDATA\Rovy\keep.txt")"
+          "INSTALLER OK"
