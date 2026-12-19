@@ -1,7 +1,10 @@
 {
-  "version": "0.2.1",
-  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-app-0.2.1.zip",
-  "sha256": "7ceec64e0b3c4dc106492097b16855679337f232c5ac7c75abb8ef248a4d5bee",
-  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-0.2.1-portable.zip",
-  "portable_sha256": "912415e0a91be4d22c8e35fbd50aaec587e64dad3dafca10e4d2c4856abcb849"
+  "version": "0.3.0",
+  "requires": [
+    "sounddevice"
+  ],
+  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-app-0.3.0.zip",
+  "sha256": "d65065acdd0100bded56b4a27a13563b438a0087875341337ead2ad0d7486b44",
+  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/WindowsAgent-0.3.0-portable.zip",
+  "portable_sha256": "121ba7b2ab067a4ff7b3d8dc37ef08b3ee5e58465aff318e3ee751141ab2ba36"
 }

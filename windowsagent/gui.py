@@ -1,7 +1,8 @@
-"""L4: the chat window, the status pill, hotkeys and settings (wxPython).
+"""L4: the chat window, the status pill, hotkeys, voice, reminders and settings (wxPython).
 
 Ctrl+Alt+Space  show the chat (works from any app)
-Ctrl+Alt+Q      stop the agent
+Ctrl+Alt+J      talk now (push-to-talk)
+Ctrl+Alt+Q      stop the agent (also: Esc twice, moving the mouse yourself, "Hey Jarvis stop")
 Mouse to the top-left corner of the screen  emergency stop"""
 from __future__ import annotations
 
@@ -16,12 +17,20 @@ import wx
 
 from . import VERSION
 from . import gate as G
-from . import updater, winapi as W
+from . import instant as I
+from . import updater, voice as V, winapi as W
 from .agent import AgentLoop
-from .config import DEFAULT_MODELS, EFFORTS, NEEDS_KEY, PROVIDERS, Settings, app_dir
+from .gcal import CalendarClient, CalendarError, GoogleAuth, read_client_file
+from .config import DEFAULT_MODELS, EFFORTS, LANGUAGES, NEEDS_KEY, PROVIDERS, Settings, app_dir
+from .interrupt import InterruptWatcher
+from .layouts import WindowArranger
 from .llm import OllamaClient
+from .memory import MemoryStore
+from .reminders import ReminderService, ReminderStore
+from .skills import SkillLibrary
 
-HK_SHOW, HK_STOP = 101, 102
+HK_SHOW, HK_STOP, HK_TALK = 101, 102, 103
+STOP_WORDS = {"stop", "ruko", "ruk jao", "bas", "band karo", "cancel", "stop karo", "rehne do"}
 COLORS = {"user": wx.Colour(30, 90, 200), "agent": wx.Colour(20, 20, 20), "action": wx.Colour(110, 110, 110),
           "system": wx.Colour(140, 90, 0), "error": wx.Colour(190, 30, 30)}
 PREFIX = {"user": "You: ", "agent": "Agent: ", "action": "  › ", "system": "  · ", "error": "  ! "}
@@ -148,6 +157,7 @@ class ChatFrame(wx.Frame):
         self.Bind(wx.EVT_CLOSE, self.on_close)
         self.Bind(wx.EVT_HOTKEY, lambda e: app.show_chat(from_hotkey=True), id=HK_SHOW)
         self.Bind(wx.EVT_HOTKEY, lambda e: app.stop("Stopped with Ctrl+Alt+Q"), id=HK_STOP)
+        self.Bind(wx.EVT_HOTKEY, lambda e: app.voice.listen(), id=HK_TALK)
 
     def add(self, kind: str, text: str):
         self.log.SetDefaultStyle(wx.TextAttr(COLORS.get(kind, wx.BLACK)))
@@ -189,7 +199,11 @@ class ChatFrame(wx.Frame):
         self.app.submit(text)
 
     def on_mic(self, _e):
-        # Windows voice typing (Win+H) types into the focused box.
+        # Our own voice input (Gemini speech-to-text). Without a Gemini key, fall back to
+        # Windows voice typing (Win+H), which types into the focused box.
+        if self.app.settings.api_key("gemini"):
+            self.app.voice.listen()
+            return
         self.input.SetFocus()
         wx.CallLater(150, lambda: W.press_combo("win+h"))
 
@@ -208,7 +222,9 @@ class SettingsDialog(wx.Dialog):
         super().__init__(parent, title="Settings", style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.app = app
         st = app.settings
-        p = self
+        nb = wx.Notebook(self)
+        p = wx.Panel(nb)
+        nb.AddPage(p, "General")
         g = wx.FlexGridSizer(cols=2, vgap=6, hgap=8)
         g.AddGrowableCol(1)
 
@@ -259,10 +275,71 @@ class SettingsDialog(wx.Dialog):
         for b in (btn_ollama, btn_short, btn_upd, btn_clear):
             tools.Add(b, 0, wx.RIGHT, 6)
 
+        ps = wx.BoxSizer(wx.VERTICAL)
+        ps.Add(g, 0, wx.EXPAND | wx.ALL, 10)
+        ps.Add(note, 0, wx.LEFT | wx.RIGHT, 10)
+        ps.Add(tools, 0, wx.ALL, 10)
+        p.SetSizer(ps)
+
+        # --- page 2: voice and Jarvis features
+        v = wx.Panel(nb)
+        nb.AddPage(v, "Voice & Jarvis")
+        g2 = wx.FlexGridSizer(cols=2, vgap=6, hgap=8)
+        g2.AddGrowableCol(1)
+
+        def row2(label, ctrl):
+            g2.Add(wx.StaticText(v, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
+            g2.Add(ctrl, 1, wx.EXPAND)
+            return ctrl
+
+        self.voice_on = row2("", wx.CheckBox(v, label="Listen for the wake word"))
+        self.voice_on.SetValue(st.voice_on)
+        self.voice_replies = row2("", wx.CheckBox(v, label="Speak replies and reminders out loud"))
+        self.voice_replies.SetValue(st.voice_replies)
+        self.wake = row2("Wake words\n(comma separated)", wx.TextCtrl(v, value=st.wake_phrases_text))
+        self.lang = row2("Reply language", wx.Choice(v, choices=list(LANGUAGES)))
+        self.lang.SetStringSelection(st.reply_language)
+        self.voice_model = row2("Speech-to-text model", wx.TextCtrl(v, value=st.voice_model))
+        self.tts_model = row2("Voice (TTS) model", wx.TextCtrl(v, value=st.tts_model))
+        self.tts_voice = row2("Voice name", wx.TextCtrl(v, value=st.tts_voice))
+        self.checkpoint = row2("Ask \"aage badhu?\" every\n(steps, 0 = never)",
+                               wx.SpinCtrl(v, min=0, max=150, initial=st.checkpoint_steps))
+        self.user_stop = row2("", wx.CheckBox(v, label="Stop when I press Esc twice or move the mouse"))
+        self.user_stop.SetValue(st.user_stop)
+        hint = wx.StaticText(v, label="Voice uses your Gemini key (online). Wake word uses Windows' own speech engine,\n"
+                                      "so nothing is downloaded. Ctrl+Alt+J or the Mic button = talk now.\n"
+                                      "Your skills: %APPDATA%\\WindowsAgent\\skills\\<name>\\SKILL.md")
+        hint.SetForegroundColour(wx.Colour(90, 90, 90))
+        vs = wx.BoxSizer(wx.VERTICAL)
+        vs.Add(g2, 0, wx.EXPAND | wx.ALL, 10)
+        vs.Add(hint, 0, wx.ALL, 10)
+        v.SetSizer(vs)
+
+        # --- page 3: Google Calendar
+        c = wx.Panel(nb)
+        nb.AddPage(c, "Calendar")
+        self.cal_status = wx.StaticText(c, label="")
+        self.btn_client = wx.Button(c, label="Choose OAuth client file (.json)…")
+        self.btn_connect = wx.Button(c, label="Connect Google Calendar")
+        self.btn_disconnect = wx.Button(c, label="Disconnect")
+        self.btn_client.Bind(wx.EVT_BUTTON, self.on_client_file)
+        self.btn_connect.Bind(wx.EVT_BUTTON, self.on_connect)
+        self.btn_disconnect.Bind(wx.EVT_BUTTON, self.on_disconnect)
+        chelp = wx.StaticText(c, label="One-time setup is in SETUP.md (Google Cloud > Desktop OAuth client).\n"
+                                       "You sign in yourself in your browser; the app never sees your password.\n"
+                                       "Only the calendar.events permission is asked. New events have no guests.\n"
+                                       "Every create / move / delete asks for your Allow first.")
+        chelp.SetForegroundColour(wx.Colour(90, 90, 90))
+        cs = wx.BoxSizer(wx.VERTICAL)
+        cs.Add(self.cal_status, 0, wx.ALL, 10)
+        for b in (self.btn_client, self.btn_connect, self.btn_disconnect):
+            cs.Add(b, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        cs.Add(chelp, 0, wx.ALL, 10)
+        c.SetSizer(cs)
+        self._cal_refresh()
+
         s = wx.BoxSizer(wx.VERTICAL)
-        s.Add(g, 0, wx.EXPAND | wx.ALL, 10)
-        s.Add(note, 0, wx.LEFT | wx.RIGHT, 10)
-        s.Add(tools, 0, wx.ALL, 10)
+        s.Add(nb, 1, wx.EXPAND | wx.ALL, 6)
         s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 10)
         self.SetSizerAndFit(s)
         self.SetMinSize((520, -1))
@@ -270,6 +347,49 @@ class SettingsDialog(wx.Dialog):
 
     def _msg(self, text):
         wx.MessageBox(text, "WindowsAgent", parent=self)
+
+    def _cal_refresh(self):
+        a = self.app.gauth
+        if a.connected:
+            self.cal_status.SetLabel("Google Calendar: connected ✓")
+        elif a.client():
+            self.cal_status.SetLabel("Client file saved. Now click Connect and sign in.")
+        else:
+            self.cal_status.SetLabel("Google Calendar: not set up.")
+        self.btn_connect.Enable(bool(a.client()))
+        self.btn_disconnect.Enable(a.connected)
+
+    def on_client_file(self, _e):
+        with wx.FileDialog(self, "Google OAuth client file", wildcard="JSON (*.json)|*.json",
+                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fd:
+            if fd.ShowModal() != wx.ID_OK:
+                return
+            try:
+                cid, sec = read_client_file(Path(fd.GetPath()).read_text("utf-8"))
+            except (OSError, ValueError, CalendarError) as ex:
+                self._msg(f"Ye file nahi chali: {ex}")
+                return
+            self.app.gauth.set_client(cid, sec)
+            self._cal_refresh()
+
+    def on_connect(self, _e):
+        import webbrowser
+        self.cal_status.SetLabel("Browser mein sign in karo (5 min tak wait karunga)…")
+        self.btn_connect.Disable()
+
+        def work():
+            try:
+                self.app.gauth.connect_interactive(webbrowser.open)
+                msg = "Google Calendar connect ho gaya. Ab bolo: \"aaj ka schedule\"."
+            except CalendarError as ex:
+                msg = str(ex)
+            wx.CallAfter(self.app.frame.add, "system", msg)
+            wx.CallAfter(lambda: self and self._cal_refresh())
+        threading.Thread(target=work, name="gcal-connect", daemon=True).start()
+
+    def on_disconnect(self, _e):
+        self.app.gauth.disconnect()
+        self._cal_refresh()
 
     def on_check_ollama(self, _e):
         try:
@@ -308,8 +428,18 @@ class SettingsDialog(wx.Dialog):
         st.always_on_top = self.ontop.GetValue()
         st.auto_update = self.autoupd.GetValue()
         st.extra_hard_sites_text = self.sites.GetValue()
+        st.voice_on = self.voice_on.GetValue()
+        st.voice_replies = self.voice_replies.GetValue()
+        st.wake_phrases_text = self.wake.GetValue()
+        st.reply_language = self.lang.GetStringSelection() or "hinglish"
+        st.voice_model = self.voice_model.GetValue()
+        st.tts_model = self.tts_model.GetValue()
+        st.tts_voice = self.tts_voice.GetValue()
+        st.checkpoint_steps = self.checkpoint.GetValue()
+        st.user_stop = self.user_stop.GetValue()
         set_autostart(self.autostart.GetValue())
         self.app.apply_on_top()
+        self.app.voice.apply_settings(restart=True)
         e.Skip()
 
 
@@ -361,6 +491,71 @@ def make_desktop_shortcut() -> str:
 
 # ---------------------------------------------------------------------- app
 
+class WindowsSystem:
+    """instant.System on the real laptop."""
+
+    def __init__(self, device, arranger: WindowArranger):
+        self.device, self.arranger = device, arranger
+
+    def media_key(self, key: str, times: int = 1) -> bool:
+        ok = True
+        for _ in range(max(1, times)):
+            ok = W.press_combo(key) and ok
+        return ok
+
+    def set_brightness(self, level: int) -> bool:
+        cmd = ("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop)"
+               f".WmiSetBrightness(1,{int(level)})")
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd],
+                               capture_output=True, timeout=15, creationflags=0x08000000)
+            return r.returncode == 0
+        except Exception:
+            return False
+
+    def lock(self) -> bool:
+        return W.lock_pc()
+
+    def scroll(self, direction: str) -> bool:
+        hwnd = self.device._pick_target()
+        if not hwnd:
+            return False
+        l, t, r, b = W.rect(hwnd)
+        W.force_foreground(hwnd)
+        return W.wheel((l + r) // 2, (t + b) // 2, direction, 5)
+
+    def find_app(self, name: str):
+        return self.device.find_app(name)
+
+    def launch(self, app) -> bool:
+        return self.device.launch(app)
+
+    def open_url(self, url: str) -> bool:
+        return self.device.open_url(url)
+
+    def top_windows(self, n: int) -> list[int]:
+        return [w[0] for w in self.arranger.b.windows()][:n]
+
+    def keys(self, combo: str, focus_target: bool) -> bool:
+        if focus_target:
+            hwnd = self.device._pick_target()
+            if hwnd:
+                W.force_foreground(hwnd)
+        return W.press_combo(combo)
+
+    def open_uri(self, uri: str) -> bool:
+        if not uri.startswith("ms-settings:"):
+            return False
+        try:
+            os.startfile(uri)  # type: ignore[attr-defined]
+            return True
+        except OSError:
+            return False
+
+    def battery(self):
+        return W.battery()
+
+
 class AgentApp(wx.App):
     def OnInit(self):
         from .uia import WindowsDevice  # Windows only
@@ -368,15 +563,42 @@ class AgentApp(wx.App):
         self.gate = G.UserGate(on_wait=lambda k, m, s: wx.CallAfter(self._on_wait, k, m, s),
                                on_done=lambda: wx.CallAfter(self._on_wait_done))
         self.device = WindowsDevice()
+        folder = app_dir()
+        self.memory = MemoryStore(folder)
+        self.reminder_store = ReminderStore(folder)
+        self.skills = SkillLibrary(folder / "skills")
+        self.arranger = WindowArranger(W.LayoutBackend())
+        self.gauth = GoogleAuth(self.settings)
+        self.calendar = CalendarClient(self.gauth)
+        self.watcher = InterruptWatcher(W.esc_down, W.cursor)
+        W.on_own_input = self.watcher.note_own_input
+        self.watcher.start()
         self.loop = AgentLoop(self.settings, self.device, self.gate,
                               log=lambda k, t: wx.CallAfter(self.frame.add, k, t),
-                              status=lambda s: wx.CallAfter(self._status, s))
+                              status=lambda s: wx.CallAfter(self._status, s),
+                              arranger=self.arranger, memory=self.memory, reminder_store=self.reminder_store,
+                              skills=self.skills, interrupt=self.watcher, calendar=self.calendar)
+        self.instant = I.InstantRunner(WindowsSystem(self.device, self.arranger), self.arranger, self.memory,
+                                       self.reminder_store, calendar=self.calendar,
+                                       confirm=lambda q: self.gate.confirm(q) == G.ALLOW)
+        self.gemini_voice = V.GeminiVoice(lambda: self.settings.api_key("gemini"), lambda: self.settings.voice_model,
+                                          lambda: self.settings.tts_model, lambda: self.settings.tts_voice)
+        self.speaker = V.Speaker(self.gemini_voice, lambda: self.settings.voice_replies,
+                                 log=lambda t: wx.CallAfter(self.frame.add, "system", t))
+        self.voice = V.VoiceController(self.settings, self.gemini_voice, self.speaker,
+                                       on_text=lambda t: wx.CallAfter(self.submit, t, True),
+                                       on_stop=lambda: wx.CallAfter(self.stop, "Stopped by voice"),
+                                       status=lambda t: wx.CallAfter(self._voice_status, t),
+                                       log=lambda k, t: wx.CallAfter(self.frame.add, k, t),
+                                       busy=lambda: self.loop.running)
+        self.reminder_service = ReminderService(self.reminder_store, lambda item: wx.CallAfter(self._remind, item))
         self.loop.on_finished = lambda summary, ok: wx.CallAfter(self._finished, summary, ok)
         self.frame = ChatFrame(self)
         self.pill = StatusPill()
         self.device.before_input = self.pill.avoid
         self.frame.RegisterHotKey(HK_SHOW, wx.MOD_CONTROL | wx.MOD_ALT, wx.WXK_SPACE)
         self.frame.RegisterHotKey(HK_STOP, wx.MOD_CONTROL | wx.MOD_ALT, ord("Q"))
+        self.frame.RegisterHotKey(HK_TALK, wx.MOD_CONTROL | wx.MOD_ALT, ord("J"))
         self.fg_timer = wx.Timer()
         self.fg_timer.Bind(wx.EVT_TIMER, lambda e: self.device.note_foreground(W.foreground()))
         self.fg_timer.Start(400)
@@ -385,6 +607,8 @@ class AgentApp(wx.App):
             self.frame.Show()
             W.exclude_from_capture(self.frame.GetHandle())
         self._welcome()
+        self.voice.apply_settings()
+        self.reminder_service.start()
         if self.settings.auto_update:
             wx.CallLater(4000, self.check_updates)
         return True
@@ -394,6 +618,8 @@ class AgentApp(wx.App):
         f.add("system", f"WindowsAgent {VERSION}. Type what you want done, e.g. \"open Chrome and search IRCTC train timings\".")
         f.add("system", "Ctrl+Alt+Space opens this chat from any app. Ctrl+Alt+Q stops. Mouse to the top-left corner = emergency stop.")
         f.add("system", "Logins, passwords, OTPs and payments are always yours: I stop, stop reading the screen, and wait for Continue.")
+        f.add("system", "Naya: \"volume 40\", \"Chrome aur Notepad side by side\", \"7 baje yaad dila dena…\", \"yaad rakhna…\". "
+                        "Ctrl+Alt+J = bolo. Esc do baar ya mouse hilao = ruk jaunga. Wake word: Settings > Voice & Jarvis.")
         if NEEDS_KEY[self.settings.provider] and not self.settings.api_key(self.settings.provider):
             f.add("error", f"No {self.settings.provider_name} API key yet. Open Settings and paste one, "
                            "or pick Ollama to run a model on this laptop.")
@@ -413,28 +639,96 @@ class AgentApp(wx.App):
                 W.exclude_from_capture(self.frame.GetHandle())
         else:
             self.show_chat()
+            if kind == "ask":
+                self.speaker.say(message)
+            elif kind == "confirm":
+                self.speaker.say("Allow karun? " + message.splitlines()[0])
 
     def _on_wait_done(self):
         self.frame.hide_wait()
 
     def _finished(self, summary, ok):
+        if summary:
+            self.speaker.say(summary)
         self.frame.set_running(False)
         self.frame.hide_wait()
         self.pill.Hide()
         self.show_chat()
 
     # --- user actions
-    def submit(self, text: str):
+    def submit(self, text: str, spoken: bool = False):
+        if spoken:
+            self.frame.add("system", "🎙 " + text)
         if self.gate.waiting == "ask":
             self.frame.add("user", text)
             self.gate.press(G.REPLY, text)
             return
+        if self.gate.waiting == "confirm" and spoken:
+            t = I.normalize(text)
+            if t in ("haan", "han", "ha", "yes", "allow", "ok", "okay", "theek hai", "kar do", "haan karo"):
+                self.answer(G.ALLOW)
+                return
+            if t in ("nahi", "nahin", "no", "deny", "mat karo", "rehne do"):
+                self.answer(G.DENY)
+                return
         if self.loop.running:
+            if I.normalize(text) in STOP_WORDS:
+                self.stop("Stopped by you")
+                return
             self.frame.add("system", "Still working on the last task. Press Stop first, or wait.")
             return
+        action = I.parse(text)
+        if action is not None:
+            from_hotkey = self.from_hotkey
+            self.from_hotkey = False
+
+            def work():
+                try:
+                    reply = self.instant.run(action)
+                except Exception as ex:
+                    reply = f"Ye nahi ho paaya ({type(ex).__name__})."
+                wx.CallAfter(self._instant_done, text, reply, from_hotkey)
+            threading.Thread(target=work, name="instant", daemon=True).start()
+            return
+        self._start_loop(text)
+
+    def _instant_done(self, text: str, reply: str | None, from_hotkey: bool):
+        if reply is None:  # not something the fast path can do: let the AI loop handle it
+            self.from_hotkey = from_hotkey
+            self._start_loop(text)
+            return
+        self.memory.log_request(text)
+        self.frame.add("user", text)
+        self.frame.add("agent", "⚡ " + reply)
+        self.speaker.say(reply)
+
+    def _start_loop(self, text: str):
         self.frame.set_running(True)
         self.loop.start(text, from_current_window=self.from_hotkey)
         self.from_hotkey = False
+
+    def _voice_status(self, t: str):
+        self.pill.set_text("WindowsAgent · " + t)
+        if not (t.startswith("Sun raha") or t.startswith("Samajh raha")):
+            wx.CallLater(2500, self._hide_pill_if_idle)
+
+    def _hide_pill_if_idle(self):
+        if not self.loop.running and not self.voice.listening.is_set():
+            self.pill.Hide()
+
+    def _remind(self, item: dict):
+        text = item.get("text") or "Reminder"
+        late = " (thoda late, app band tha)" if item.get("missed") else ""
+        self.frame.add("agent", f"⏰ Yaad dila raha hoon: {text}{late}")
+        try:
+            import wx.adv
+            n = wx.adv.NotificationMessage("WindowsAgent reminder", text)
+            n.Show(timeout=15)
+        except Exception:
+            pass
+        self.speaker.say(f"Yaad dila raha hoon: {text}")
+        if not self.frame.IsShown():
+            self.frame.ShowWithoutActivating()
 
     def answer(self, a: str):
         self.gate.press(a)
@@ -461,7 +755,10 @@ class AgentApp(wx.App):
     def quit(self):
         self.stop("App closed")
         self.fg_timer.Stop()
-        for hk in (HK_SHOW, HK_STOP):
+        self.reminder_service.stop()
+        self.voice.shutdown()
+        self.watcher.close()
+        for hk in (HK_SHOW, HK_STOP, HK_TALK):
             self.frame.UnregisterHotKey(hk)
         self.pill.Destroy()
         self.frame.Destroy()
@@ -479,8 +776,9 @@ class AgentApp(wx.App):
                 if manual:
                     wx.CallAfter(self.frame.add, "system", f"You have the latest version ({VERSION}).")
                 return
-            if not updater.can_self_update():
-                wx.CallAfter(self.frame.add, "system", f"Version {info.get('version')} is out. Download it from the GitHub page.")
+            if not updater.can_self_update() or updater.missing_requirements(info):
+                wx.CallAfter(self.frame.add, "system", f"Version {info.get('version')} is out. It needs the new full "
+                             "download (portable zip) from the GitHub page; the in-app update can't add its libraries.")
                 return
             if self.loop.running:
                 return

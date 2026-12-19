@@ -439,3 +439,9 @@ def test_ollama_provider_needs_no_key(tmp_path):
     loop.run_task("x", from_current=False)
     assert llm.bodies and llm.bodies[0]["model"] == "qwen3.5:4b"
     assert "fallbacks" not in llm.bodies[0]
+
+
+def test_updater_missing_requirements():
+    from windowsagent import updater
+    assert updater.missing_requirements({"requires": ["json", "surely_not_a_module_xyz"]}) == ["surely_not_a_module_xyz"]
+    assert updater.missing_requirements({}) == []

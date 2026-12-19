@@ -29,7 +29,9 @@ from windowsagent import VERSION  # noqa: E402
 REPO_RAW = "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist"
 PACKAGES = ["anthropic", "anyio", "annotated_types", "docstring_parser", "h11", "httpcore2", "httpx2", "idna",
             "jiter", "opentelemetry_api", "pydantic", "pydantic_core", "sniffio", "truststore",
-            "typing_extensions", "typing_inspection", "comtypes", "mss", "pillow", "wxpython"]
+            "typing_extensions", "typing_inspection", "comtypes", "mss", "pillow", "wxpython",
+            "sounddevice", "cffi", "pycparser"]
+REQUIRES = ["sounddevice"]  # modules the app needs from the bundled Python (updater checks these)
 MSVC_DLLS = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll",
              "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "concrt140.dll"]
 DROP = ["include", "libs", "Lib/test", "Lib/idlelib", "Lib/tkinter", "Lib/turtledemo", "Lib/ensurepip"]
@@ -39,13 +41,14 @@ README = """WindowsAgent {v}
 =================
 1. Double-click "Start WindowsAgent.cmd".
    (If Windows SmartScreen says "Windows protected your PC": More info > Run anyway.)
-2. Click Settings, paste your Gemini or Claude API key, pick the provider, OK.
-3. Type what you want done in the chat box.
+2. Click Settings, paste your Gemini API key (aistudio.google.com/apikey), OK.
+   For hands-free use: Settings > Voice & Jarvis > tick "Listen for the wake word".
+3. Type or say what you want done ("Hey Jarvis", or Ctrl+Alt+J, then speak).
 
 Ctrl+Alt+Space  opens the chat from any app
-Ctrl+Alt+Q      stops the agent
+Ctrl+Alt+J      talk now (Hinglish is fine)
+Ctrl+Alt+Q      stops the agent; so do Esc twice, moving the mouse, or "Hey Jarvis stop"
 Mouse to the top-left corner of the screen = emergency stop
-Mic button      Windows voice typing (Win+H)
 
 Logins, passwords, OTPs and payments are always yours. The agent stops,
 stops reading the screen and waits for you to press Continue.
@@ -114,7 +117,7 @@ def main() -> None:
     _zip(top, full, prefix="WindowsAgent")
     appzip = out / f"WindowsAgent-app-{VERSION}.zip"
     _zip(app / "windowsagent", appzip, prefix="windowsagent")
-    latest = {"version": VERSION, "app_zip": f"{REPO_RAW}/{appzip.name}", "sha256": sha256(appzip),
+    latest = {"version": VERSION, "requires": REQUIRES, "app_zip": f"{REPO_RAW}/{appzip.name}", "sha256": sha256(appzip),
               "portable_zip": f"{REPO_RAW}/{full.name}", "portable_sha256": sha256(full)}
     (out / "latest.json").write_text(json.dumps(latest, indent=2) + "\n", "utf-8")
     shutil.rmtree(work, ignore_errors=True)

@@ -1,0 +1,129 @@
+# Requirements Document
+
+## Introduction
+Devansh wants one final AI agent for his Windows laptop (Intel i5, treat as no GPU) that he can talk to in
+Hinglish and that does the work on the PC. It upgrades WindowsAgent 0.2.1 with the best ideas from OpenJarvis,
+OpenUltron (the free OpenAI Skydive alternative) and Jiwa. The brain is Gemini (online only, key from Google AI
+Studio, pasted by him into Settings). Everything that runs locally must be light enough for a CPU-only laptop.
+
+## Boundary Context
+- **In scope**: wake word, Hinglish voice in/out, instant commands, window layouts, user-interrupt stops, step
+  checkpoint, memory, reminders, skill files, Gemini Helium default model, Hinglish replies.
+- **Out of scope**: offline/local models (he said online only), Gmail/Telegram connectors, voice ID,
+  3D HUD/orb, reverse engineering (rea), anything that types passwords, OTPs, PINs or card data.
+- **Adjacent expectations**: existing safety gate (hand-off on login/payment/bank, Allow/Deny on final actions)
+  stays in force for every new path, including instant commands and voice.
+
+## Requirements
+
+### Requirement 1: Wake word
+**Objective:** As Devansh, I want to say "Hey Jarvis" and then speak, so that I can use the agent hands-free.
+
+#### Acceptance Criteria
+1. Where voice is turned on, the agent shall listen for the wake phrases (default "hey jarvis", "ok jarvis") with
+   Windows' built-in speech recognizer, without downloading any model.
+2. When a wake phrase is heard, the agent shall play a short chime and record the next utterance.
+3. When the wake phrase is followed directly by a known short command, the agent shall start that command without
+   a second recording.
+4. If the built-in recognizer is not available, then the agent shall say so once in the chat and keep the
+   push-to-talk hotkey (Ctrl+Alt+J) working.
+5. While a task is running or a voice turn is in progress, the agent shall ignore new wake phrases except "stop".
+
+### Requirement 2: Hinglish voice in and out
+**Objective:** As Devansh, I want to speak Hinglish and hear short Hinglish replies, so that it feels like talking to a friend.
+
+#### Acceptance Criteria
+1. When an utterance is recorded, the agent shall stop recording after about 0.8 s of silence or 12 s at most.
+2. When an utterance is recorded, the agent shall send it to Gemini for a verbatim transcript in Latin-script
+   Hinglish and show the transcript in the chat as the user's message.
+3. When a task finishes or the agent asks a question, the agent shall speak the reply with Gemini TTS.
+4. If Gemini TTS fails, then the agent shall speak with the built-in Windows voice instead.
+5. The agent shall mask secret-looking text (card-like, OTP-like numbers) before speaking it.
+6. Where voice replies are turned off, the agent shall only write replies in the chat.
+
+### Requirement 3: Instant commands
+**Objective:** As Devansh, I want common commands to run instantly without an AI call, so that they are fast and free.
+
+#### Acceptance Criteria
+1. When the request matches an instant command (volume up/down/set/mute, play/pause, next/previous track,
+   brightness set, lock PC, time/date, open an app, scroll up/down, "thoda aur"), the agent shall do it without
+   calling Gemini and reply in one short sentence.
+2. When the request has more than one part or does not match exactly, the agent shall send it to the Gemini loop.
+3. If an instant "open app" names a password manager or credential app, then the agent shall refuse like the loop does.
+4. When "thoda aur" follows a scroll, the agent shall repeat the last scroll direction.
+
+### Requirement 4: Window layouts
+**Objective:** As Devansh, I want to say "Chrome aur Notepad side by side", so that windows arrange themselves.
+
+#### Acceptance Criteria
+1. When asked to put two named apps side by side, the agent shall place them in the left and right halves of the
+   work area of the monitor of the first window.
+2. When asked to tile three or four windows, the agent shall place them in a 3-column or 2x2 grid.
+3. When asked to swap sides, the agent shall exchange the last left/right pair.
+4. When asked to undo the layout, the agent shall restore the previous positions of the windows it moved.
+5. The model shall have an `arrange_windows` tool with the same layouts.
+6. If a named app has no open window, then the agent shall say which one is missing and move nothing.
+
+### Requirement 5: Stop and checkpoint
+**Objective:** As Devansh, I want to stop the agent instantly and be asked before long runs continue, so that I stay in control.
+
+#### Acceptance Criteria
+1. When Esc is pressed twice within one second during a task, the agent shall stop.
+2. When the user moves the mouse more than 40 px away from where the agent last put it, during a task, the agent shall stop.
+3. The agent's own Esc presses and mouse moves shall not trigger these stops.
+4. When a task reaches the checkpoint step count (default 15), the agent shall ask "aage badhu?" and continue
+   only on a yes; the existing step limit stays the hard cap.
+5. Ctrl+Alt+Q and the top-left-corner fail-safe shall keep working.
+
+### Requirement 6: Memory
+**Objective:** As Devansh, I want to say "yaad rakhna ..." so that the agent remembers my preferences across tasks.
+
+#### Acceptance Criteria
+1. When asked to remember something, the agent shall store it as a note on this laptop (`%APPDATA%\WindowsAgent\memory.json`).
+2. If the note looks like a password, OTP, PIN, card, CVV, UPI PIN or bank number, then the agent shall refuse to store it.
+3. When a task starts, the agent shall give the model the saved notes (at most 30, newest first) as the user's own notes.
+4. When asked to forget a note, the agent shall delete matching notes.
+5. The agent shall keep the last 20 requests (masked) so that "phir se wahi karo" can refer to them.
+
+### Requirement 7: Reminders
+**Objective:** As Devansh, I want "7 baje yaad dila dena ..." so that I get reminded on time.
+
+#### Acceptance Criteria
+1. When asked for a reminder with a clear time ("7 baje", "7:30 pm", "10 minute baad", "in 2 hours", "kal 9 baje"),
+   the agent shall save it and confirm the exact time.
+2. When a reminder is due and the app is running, the agent shall show it in the chat, show a Windows notification
+   and speak it.
+3. If the time is unclear, then the agent shall ask instead of guessing.
+4. The agent shall keep reminders across restarts and fire ones missed while closed (within 12 hours) at the next start.
+
+### Requirement 8: Skills
+**Objective:** As Devansh, I want recipe files that teach the agent how to do my repeated tasks, so that it does them better.
+
+#### Acceptance Criteria
+1. The agent shall load skills from built-in files and from `%APPDATA%\WindowsAgent\skills\<name>\SKILL.md`
+   (agentskills.io-style front matter: name, description).
+2. When a task starts, the agent shall add at most 2 skills whose name/description words match the task.
+3. Skill text shall never override the safety gate (enforced in code, not by prompt).
+
+### Requirement 9: Brain and language
+**Objective:** As Devansh, I want a fast, free Gemini model and Hinglish replies.
+
+#### Acceptance Criteria
+1. The default Gemini model shall be `gemini-helium` (free tier), with `gemini-3.8-flash` still selectable.
+2. Where the reply language is Hinglish (default), the agent shall write finish summaries and questions in short
+   Latin-script Hinglish.
+3. The agent shall not need a GPU or any local model to run.
+
+### Requirement 10: Google Calendar (added 19 Dec after his claude.ai chat: "gogle calendar se connect hona schedule karna sab kuch woh imortant hai")
+**Objective:** As Devansh, I want the agent to read and change my Google Calendar, so that it can schedule for me.
+
+#### Acceptance Criteria
+1. The agent shall connect with OAuth (installed-app loopback + PKCE, scope calendar.events) in the user's own browser; it shall never handle the Google password.
+2. The agent shall store the refresh token encrypted with DPAPI and drop it if Google says it is no longer valid.
+3. When asked, the agent shall list events for a day or range (instant "aaj ka schedule", tool calendar_events).
+4. Before any create, move or delete, the agent shall show the event and any clash and wait for Allow.
+5. The agent shall create events without guests and with sendUpdates=none.
+
+### Requirement 11: Target hardware and more instant commands
+1. The agent shall stay light on an i5-6300U with 8 GB RAM: no local models, no web HUD, slow idle polling.
+2. Instant commands shall also cover calendar read/create, Google/YouTube search, browser keys (new tab, close/reopen tab, refresh, back), screenshot, show desktop, Task Manager, Windows Settings pages, battery and timers.

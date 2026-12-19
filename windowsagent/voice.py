@@ -1,0 +1,503 @@
+"""Voice: "Hey Jarvis" wake word, recording until you stop talking, Gemini speech-to-text (Hinglish),
+and spoken replies (Gemini TTS, Windows voice as fallback). Everything heavy runs at Google, so an
+i5 laptop with no GPU is enough. Nothing here types or clicks: text goes to AgentApp.submit like typed text.
+
+Pure helpers (wav, RMS, endpointer, Gemini request/response) are tested on Linux; the Windows parts
+(PowerShell wake listener, sounddevice microphone, winsound playback, SAPI) are imported lazily."""
+from __future__ import annotations
+
+import array
+import base64
+import io
+import json
+import math
+import queue
+import re
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+import wave
+from pathlib import Path
+from typing import Callable
+
+from . import safety
+
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+RATE = 16000
+FRAME_MS = 30
+WAKE_SCRIPT = Path(__file__).resolve().parent / "wake.ps1"
+
+STT_PROMPT = (
+    "Transcribe this voice command exactly as spoken. The speaker is Indian and mixes Hindi and English "
+    "(Hinglish). Write Hindi words in Roman letters (for example 'Chrome kholo aur YouTube pe lofi chalao'), "
+    "English words in English. Output only the transcript on one line, with no quotes and no explanation. "
+    "If there is no clear speech, output exactly: <none>")
+
+
+# ---------------------------------------------------------------------- audio helpers (pure)
+
+def pcm16_to_wav(pcm: bytes, rate: int = RATE, channels: int = 1) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return buf.getvalue()
+
+
+def rms(frame: bytes) -> float:
+    a = array.array("h")
+    a.frombytes(frame[: len(frame) // 2 * 2])
+    if sys.byteorder == "big":  # pragma: no cover
+        a.byteswap()
+    if not a:
+        return 0.0
+    return math.sqrt(sum(x * x for x in a) / len(a))
+
+
+class Endpointer:
+    """Decides when an utterance starts and ends from 30 ms frames of 16-bit mono audio.
+    feed(frame) returns "wait" (no speech yet), "speech", "done" (speech then ~0.8 s silence),
+    "timeout" (no speech at all) or "max" (12 s cap)."""
+
+    def __init__(self, rate: int = RATE, frame_ms: int = FRAME_MS, silence_ms: int = 800, max_s: float = 12.0,
+                 start_timeout_s: float = 6.0, min_speech_ms: int = 240, floor: float = 350.0):
+        self.frame_ms = frame_ms
+        self.silence_frames = silence_ms // frame_ms
+        self.max_frames = int(max_s * 1000 / frame_ms)
+        self.start_frames = int(start_timeout_s * 1000 / frame_ms)
+        self.min_speech = max(1, min_speech_ms // frame_ms)
+        self.floor = floor
+        self.noise: float | None = None
+        self.n = 0
+        self.speech = 0
+        self.quiet = 0
+        self.started = False
+
+    def threshold(self) -> float:
+        return max(self.floor, (self.noise or 0.0) * 3.0)
+
+    def feed(self, frame: bytes) -> str:
+        self.n += 1
+        level = rms(frame)
+        loud = level > self.threshold()
+        if not self.started:
+            if not loud:  # learn the room's noise from quiet frames
+                self.noise = level if self.noise is None else 0.9 * self.noise + 0.1 * level
+                self.speech = 0
+            else:
+                self.speech += 1
+                if self.speech >= self.min_speech:
+                    self.started = True
+            if self.n >= self.start_frames and not self.started:
+                return "timeout"
+            return "speech" if self.started else "wait"
+        if loud:
+            self.quiet = 0
+        else:
+            self.quiet += 1
+        if self.n >= self.max_frames:
+            return "max"
+        return "done" if self.quiet >= self.silence_frames else "speech"
+
+
+# ---------------------------------------------------------------------- Gemini speech
+
+class VoiceError(Exception):
+    pass
+
+
+def _http_post(url: str, key: str, body: dict, timeout: float = 60) -> tuple[int, str]:
+    r = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                               headers={"content-type": "application/json", "x-goog-api-key": key})
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        raise VoiceError(f"Gemini tak nahi pahunch paaya: {e}") from e
+
+
+def _err(code: int, text: str) -> str:
+    try:
+        msg = (json.loads(text).get("error") or {}).get("message") or text[:200]
+    except (ValueError, AttributeError):
+        msg = text[:200]
+    if code == 429:
+        return "Gemini free quota/rate limit: " + msg
+    if code in (401, 403):
+        return "Gemini API key nahi chali, Settings mein check karo."
+    return f"Gemini error {code}: {msg}"
+
+
+class GeminiVoice:
+    def __init__(self, api_key: Callable[[], str | None], stt_model: Callable[[], str],
+                 tts_model: Callable[[], str], tts_voice: Callable[[], str],
+                 post: Callable[[str, str, dict], tuple[int, str]] | None = None):
+        self.key, self.stt_model, self.tts_model, self.tts_voice = api_key, stt_model, tts_model, tts_voice
+        self.post = post or _http_post
+        self.no_thinking = False
+
+    def _url(self, model: str) -> str:
+        return f"{GEMINI_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
+
+    def stt_body(self, wav: bytes) -> dict:
+        body = {
+            "contents": [{"role": "user", "parts": [
+                {"text": STT_PROMPT},
+                {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}],
+            "generationConfig": {"temperature": 0, "maxOutputTokens": 256},
+        }
+        if not self.no_thinking:
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
+        return body
+
+    def transcribe(self, wav: bytes) -> str:
+        key = self.key()
+        if not key:
+            raise VoiceError("Voice ke liye Settings mein Gemini API key daalo.")
+        for _ in range(2):
+            code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav))
+            if code == 400 and not self.no_thinking and "thinking" in text.lower():
+                self.no_thinking = True
+                continue
+            break
+        if not 200 <= code < 300:
+            raise VoiceError(_err(code, text))
+        g = json.loads(text)
+        parts = (((g.get("candidates") or [{}])[0] or {}).get("content") or {}).get("parts") or []
+        out = " ".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        out = out.strip().strip('"').strip()
+        if not out or out.lower().strip("<>. ") == "none":
+            return ""
+        return safety.mask_secrets(" ".join(out.split()))
+
+    def tts_body(self, text: str) -> dict:
+        return {
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.tts_voice()}}},
+            },
+        }
+
+    def tts(self, text: str) -> bytes:
+        """WAV bytes for the text."""
+        key = self.key()
+        if not key:
+            raise VoiceError("no key")
+        code, body = self.post(self._url(self.tts_model()), key, self.tts_body(text))
+        if not 200 <= code < 300:
+            raise VoiceError(_err(code, body))
+        return audio_from_response(json.loads(body))
+
+
+def audio_from_response(g: dict) -> bytes:
+    for cand in g.get("candidates") or []:
+        for p in ((cand or {}).get("content") or {}).get("parts") or []:
+            inline = p.get("inlineData") or p.get("inline_data")
+            if inline and inline.get("data"):
+                raw = base64.b64decode(inline["data"])
+                if raw[:4] == b"RIFF":
+                    return raw
+                mime = (inline.get("mimeType") or inline.get("mime_type") or "").lower()
+                m = re.search(r"rate=(\d+)", mime)
+                return pcm16_to_wav(raw, int(m.group(1)) if m else 24000)
+    raise VoiceError("Gemini ne audio nahi bheja.")
+
+
+# ---------------------------------------------------------------------- what to say
+
+_HINGLISH = set("""hai hain tha thi the nahi nahin kya kyu kyun kyon haan han aur toh to bhi abhi kuch koi baat
+kar karo kiya kiye karna karunga karenga raha rahi rahe gaya gayi diya di dena bolo batao theek thik accha acha
+aap tum mujhe tumhe tumhara tumhari kaise kab kahan yeh ye woh wo mein main ka ki ke ko se ne lekin bahut thoda
+chahiye sakta sakte hoga hogi baad pehle aaj kal khol kholo khol diya laga lagao yaad dilaunga hue hua""".split())
+
+
+def is_hinglish(text: str) -> bool:
+    if re.search("[\u0900-\u097f]", text):
+        return True
+    words = re.findall(r"[a-z]+", text.lower())
+    hits = sum(w in _HINGLISH for w in words)
+    return hits >= 2 and hits >= 0.2 * max(1, len(words))
+
+
+def speakable(text: str, limit: int = 350) -> str:
+    """Strip emoji/markdown and secrets; keep it short enough to say."""
+    t = safety.mask_secrets(text or "")
+    t = re.sub(r"https?://\S+", "link", t)
+    t = re.sub(r"[*_`#>\[\]|]", " ", t)
+    t = re.sub(r"[\U0001F000-\U0001FFFF\u2600-\u27BF\ufe0f]", " ", t)
+    t = " ".join(t.split())
+    if len(t) > limit:
+        cut = t[:limit]
+        t = cut[: max(cut.rfind(". "), cut.rfind("। "), limit // 2)].rstrip(" ,") + "."
+    return t
+
+
+# ---------------------------------------------------------------------- Windows parts
+
+class Speaker:
+    """Says replies on a background thread, one at a time. Gemini TTS first, then the Windows voice."""
+
+    def __init__(self, gemini: GeminiVoice | None, enabled: Callable[[], bool],
+                 play_wav: Callable[[bytes], None] | None = None, sapi_say: Callable[[str], None] | None = None,
+                 log: Callable[[str], None] = lambda s: None):
+        self.gemini, self.enabled, self.log = gemini, enabled, log
+        self.play_wav = play_wav or _winsound_play
+        self.sapi_say = sapi_say or _sapi_say
+        self.speaking = threading.Event()
+        self._q: queue.Queue[str] = queue.Queue()
+        self._gemini_failed = 0
+        threading.Thread(target=self._run, name="speaker", daemon=True).start()
+
+    def say(self, text: str) -> None:
+        t = speakable(text)
+        if t and self.enabled():
+            self._q.put(t)
+
+    def stop(self) -> None:
+        while not self._q.empty():
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                break
+        try:
+            import winsound
+            winsound.PlaySound(None, 0)
+        except Exception:
+            pass
+
+    def _run(self) -> None:
+        while True:
+            t = self._q.get()
+            self.speaking.set()
+            try:
+                self.speak_now(t)
+            finally:
+                if self._q.empty():
+                    self.speaking.clear()
+
+    def speak_now(self, t: str) -> str:
+        """Returns which engine spoke: "gemini", "windows" or ""."""
+        if self.gemini is not None and self._gemini_failed < 3:
+            try:
+                self.play_wav(self.gemini.tts(t))
+                self._gemini_failed = 0
+                return "gemini"
+            except Exception as e:
+                self._gemini_failed += 1
+                if self._gemini_failed == 1:
+                    self.log(f"Gemini voice nahi chali ({e}); Windows ki awaaz use kar raha hoon.")
+        try:
+            self.sapi_say(t)
+            return "windows"
+        except Exception:
+            return ""
+
+
+def _winsound_play(wav: bytes) -> None:  # pragma: no cover - Windows
+    import winsound
+    winsound.PlaySound(wav, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+
+
+_SAPI = threading.local()
+
+
+def _sapi_say(text: str) -> None:  # pragma: no cover - Windows
+    import comtypes.client
+    v = getattr(_SAPI, "voice", None)
+    if v is None:
+        import comtypes
+        comtypes.CoInitialize()
+        v = comtypes.client.CreateObject("SAPI.SpVoice")
+        _SAPI.voice = v
+        _SAPI.hindi = None
+        try:
+            voices = v.GetVoices()
+            for i in range(voices.Count):
+                tok = voices.Item(i)
+                d = tok.GetDescription()
+                if re.search(r"hindi|hi-in|kalpana|hemant|swara|madhur", d, re.I):
+                    _SAPI.hindi = tok
+                    break
+        except Exception:
+            pass
+        _SAPI.default = v.Voice
+    if is_hinglish(text) and _SAPI.hindi is not None:
+        v.Voice = _SAPI.hindi
+    else:
+        v.Voice = _SAPI.default
+    v.Speak(text, 0)
+
+
+def chime() -> None:  # pragma: no cover - Windows
+    try:
+        import winsound
+        winsound.Beep(880, 90)
+        winsound.Beep(1320, 90)
+    except Exception:
+        pass
+
+
+class Recorder:  # pragma: no cover - needs a microphone
+    """Records one utterance from the default microphone (16 kHz mono)."""
+
+    def record(self, stop: threading.Event | None = None, start_timeout_s: float = 6.0) -> bytes | None:
+        import sounddevice as sd
+        ep = Endpointer(start_timeout_s=start_timeout_s)
+        frame = RATE * FRAME_MS // 1000
+        pre: list[bytes] = []
+        out: list[bytes] = []
+        with sd.RawInputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=frame) as stream:
+            while True:
+                if stop is not None and stop.is_set():
+                    return None
+                data, _overflow = stream.read(frame)
+                data = bytes(data)
+                state = ep.feed(data)
+                if state == "wait":
+                    pre = (pre + [data])[-10:]  # keep 300 ms before speech starts
+                    continue
+                if state == "timeout":
+                    return None
+                if not out:
+                    out.extend(pre)
+                out.append(data)
+                if state in ("done", "max"):
+                    return b"".join(out)
+
+
+class WakeListener:  # pragma: no cover - Windows
+    """Runs wake.ps1 and calls on_heard(phrase) for each recognised phrase (confidence >= min_conf)."""
+
+    def __init__(self, phrases: list[str], on_heard: Callable[[str], None], on_error: Callable[[str], None],
+                 on_ready: Callable[[str], None] = lambda c: None, min_conf: float = 0.55):
+        self.phrases, self.on_heard, self.on_error, self.on_ready = phrases, on_heard, on_error, on_ready
+        self.min_conf = min_conf
+        self.proc: subprocess.Popen | None = None
+
+    def start(self) -> None:
+        clean = [re.sub(r"[^a-z ]", "", p.lower()).strip() for p in self.phrases]
+        clean = [p for p in clean if p] or ["hey jarvis"]
+        flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+        self.proc = subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+             str(WAKE_SCRIPT), "-Phrases", "|".join(clean), "-Extra", "stop"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace", creationflags=flags)
+        threading.Thread(target=self._read, name="wake", daemon=True).start()
+
+    def _read(self) -> None:
+        p = self.proc
+        if p is None or p.stdout is None:
+            return
+        for line in p.stdout:
+            line = line.strip()
+            if line.startswith("READY"):
+                self.on_ready(line[5:].strip())
+            elif line.startswith("ERROR"):
+                self.on_error(line[5:].strip())
+            elif line.startswith("HEARD "):
+                phrase, _, conf = line[6:].rpartition("|")
+                try:
+                    c = float(conf)
+                except ValueError:
+                    c = 0.0
+                if c >= self.min_conf:
+                    self.on_heard(phrase.strip().lower())
+        if p.poll() not in (None, 0):
+            self.on_error("wake listener band ho gaya")
+
+    def stop(self) -> None:
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc = None
+
+
+class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
+    """Wake word / push-to-talk -> record -> transcribe -> on_text(text)."""
+
+    def __init__(self, settings, gemini: GeminiVoice, speaker: Speaker, on_text: Callable[[str], None],
+                 on_stop: Callable[[], None], status: Callable[[str], None], log: Callable[[str, str], None],
+                 busy: Callable[[], bool]):
+        self.settings, self.gemini, self.speaker = settings, gemini, speaker
+        self.on_text, self.on_stop, self.status, self.log, self.busy = on_text, on_stop, status, log, busy
+        self.recorder = Recorder()
+        self.wake: WakeListener | None = None
+        self.listening = threading.Event()
+        self._warned = False
+
+    def apply_settings(self, restart: bool = False) -> None:
+        if restart and self.wake is not None:
+            self.wake.stop()
+            self.wake = None
+            self._warned = False
+        if self.settings.voice_on and self.wake is None:
+            self.wake = WakeListener(self.settings.wake_phrases, self._heard, self._wake_error,
+                                     lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\" (Ctrl+Alt+J = abhi bolo)."))
+            try:
+                self.wake.start()
+            except OSError as e:
+                self._wake_error(str(e))
+        elif not self.settings.voice_on and self.wake is not None:
+            self.wake.stop()
+            self.wake = None
+
+    def shutdown(self) -> None:
+        if self.wake:
+            self.wake.stop()
+            self.wake = None
+        self.speaker.stop()
+
+    def _wake_error(self, msg: str) -> None:
+        if not self._warned:
+            self._warned = True
+            self.log("error", f"Wake word nahi chal raha ({msg}). Ctrl+Alt+J dabake bolo, wo chalega.")
+        self.wake = None
+
+    def _heard(self, phrase: str) -> None:
+        if phrase.endswith("stop"):
+            self.speaker.stop()
+            self.on_stop()
+            return
+        if self.listening.is_set() or self.speaker.speaking.is_set() or self.busy():
+            return
+        self.listen()
+
+    def listen(self) -> None:
+        if self.listening.is_set():
+            return
+        self.speaker.stop()
+        threading.Thread(target=self._listen, name="listen", daemon=True).start()
+
+    def _listen(self) -> None:
+        self.listening.set()
+        try:
+            chime()
+            self.status("Sun raha hoon…")
+            try:
+                pcm = self.recorder.record()
+            except Exception as e:
+                self.log("error", f"Mic nahi khula: {e}. Windows Settings > Privacy > Microphone mein desktop apps allow karo.")
+                return
+            if not pcm:
+                self.status("Kuch suna nahi")
+                return
+            self.status("Samajh raha hoon…")
+            try:
+                text = self.gemini.transcribe(pcm16_to_wav(pcm))
+            except VoiceError as e:
+                self.log("error", str(e))
+                return
+            if not text:
+                self.status("Samajh nahi aaya, phir se bolo")
+                return
+            self.on_text(text)
+        finally:
+            self.listening.clear()

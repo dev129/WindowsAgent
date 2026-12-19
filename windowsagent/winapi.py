@@ -299,8 +299,23 @@ def _key(vk: int = 0, scan: int = 0, flags: int = 0) -> INPUT:
     return i
 
 
+# Called with (x, y) for our own mouse moves and () for our own key presses, so the
+# InterruptWatcher can tell the agent's input from yours.
+on_own_input = None
+
+
+def _own(*xy) -> None:
+    if on_own_input is not None:
+        try:
+            on_own_input(*xy)
+        except Exception:
+            pass
+
+
 def move(x: int, y: int) -> None:
+    _own(int(x), int(y))
     user32.SetCursorPos(int(x), int(y))
+    _own(int(x), int(y))
 
 
 def click(x: int, y: int, button: str = "left", double: bool = False) -> bool:
@@ -338,6 +353,7 @@ VK = {
     ";": 0xBA, "=": 0xBB, "plus": 0xBB, ",": 0xBC, "comma": 0xBC, "-": 0xBD, "minus": 0xBD,
     ".": 0xBE, "period": 0xBE, "/": 0xBF, "`": 0xC0, "[": 0xDB, "\\": 0xDC, "]": 0xDD, "'": 0xDE,
     "volumemute": 0xAD, "volumedown": 0xAE, "volumeup": 0xAF,
+    "nexttrack": 0xB0, "prevtrack": 0xB1, "stopmedia": 0xB2, "playpause": 0xB3,
 }
 for _i in range(26):
     VK[chr(ord("a") + _i)] = 0x41 + _i
@@ -349,6 +365,7 @@ EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x
 
 
 def key_vk(vk: int, down: bool) -> bool:
+    _own()
     flags = (0 if down else KEYEVENTF_KEYUP) | (KEYEVENTF_EXTENDEDKEY if vk in EXTENDED else 0)
     return _send(_key(vk=vk, flags=flags))
 
@@ -388,6 +405,7 @@ def type_unicode(text: str) -> bool:
         if ch == "\n":
             ok = press_combo("shift+enter") and ok
             continue
+        _own()
         data = ch.encode("utf-16-le")
         for k in range(0, len(data), 2):
             unit = int.from_bytes(data[k:k + 2], "little")
@@ -395,3 +413,105 @@ def type_unicode(text: str) -> bool:
                        _key(scan=unit, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)) and ok
         time.sleep(0.004)
     return ok
+
+
+# ---------------------------------------------------------------- layouts, lock, esc state (0.3.0)
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD)]
+
+
+_proto(user32.MonitorFromWindow, wintypes.HANDLE, HWND, wintypes.DWORD)
+_proto(user32.GetMonitorInfoW, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(MONITORINFO))
+_proto(user32.SetWindowPos, wintypes.BOOL, HWND, HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+       ctypes.c_uint)
+_proto(user32.IsZoomed, wintypes.BOOL, HWND)
+_proto(user32.LockWorkStation, wintypes.BOOL)
+_proto(user32.GetAsyncKeyState, ctypes.c_short, ctypes.c_int)
+
+MONITOR_DEFAULTTONEAREST = 2
+SWP_NOZORDER, SWP_NOACTIVATE, SWP_FRAMECHANGED = 0x0004, 0x0010, 0x0020
+SW_MAXIMIZE = 3
+VK_ESCAPE = 0x1B
+
+
+def work_area(hwnd: int) -> tuple[int, int, int, int]:
+    """The monitor's area without the taskbar, for the monitor the window is on."""
+    mon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if mon and user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        r = mi.rcWork
+        return r.left, r.top, r.right, r.bottom
+    return virtual_screen()
+
+
+def outer_rect(hwnd: int) -> tuple[int, int, int, int]:
+    r = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def is_maximized(hwnd: int) -> bool:
+    return bool(user32.IsZoomed(hwnd))
+
+
+def place_window(hwnd: int, left: int, top: int, width: int, height: int) -> bool:
+    """Moves the window so its *visible* frame fills the rectangle (Windows 10/11 add invisible
+    resize borders around the visible frame, which would otherwise leave gaps)."""
+    if user32.IsIconic(hwnd) or user32.IsZoomed(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        time.sleep(0.1)
+    ol, ot, orr, ob = outer_rect(hwnd)
+    vl, vt, vr, vb = rect(hwnd)
+    dl, dt_, dr, db = vl - ol, vt - ot, orr - vr, ob - vb
+    return bool(user32.SetWindowPos(hwnd, None, left - dl, top - dt_, width + dl + dr, height + dt_ + db,
+                                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED))
+
+
+def maximize_window(hwnd: int) -> bool:
+    return bool(user32.ShowWindow(hwnd, SW_MAXIMIZE)) or is_maximized(hwnd)
+
+
+def lock_pc() -> bool:
+    return bool(user32.LockWorkStation())
+
+
+def esc_down() -> bool:
+    return bool(user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000)
+
+
+class SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
+                ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", wintypes.DWORD),
+                ("BatteryFullLifeTime", wintypes.DWORD)]
+
+
+def battery() -> tuple[int, bool] | None:
+    st = SYSTEM_POWER_STATUS()
+    if not kernel32.GetSystemPowerStatus(ctypes.byref(st)) or st.BatteryFlag == 128 or st.BatteryLifePercent > 100:
+        return None
+    return int(st.BatteryLifePercent), st.ACLineStatus == 1
+
+
+class LayoutBackend:
+    """layouts.Backend on real windows."""
+
+    def windows(self) -> list[tuple[int, str, str]]:
+        return [(h, title(h), process_name(pid_of(h))) for h in app_windows() if not is_own(h)]
+
+    def work_area(self, hwnd: int):
+        return work_area(hwnd)
+
+    def get_rect(self, hwnd: int):
+        return rect(hwnd)
+
+    def is_maximized(self, hwnd: int) -> bool:
+        return is_maximized(hwnd)
+
+    def place(self, hwnd: int, l: int, t: int, w: int, h: int) -> bool:
+        return place_window(hwnd, l, t, w, h)
+
+    def maximize(self, hwnd: int) -> bool:
+        return maximize_window(hwnd)

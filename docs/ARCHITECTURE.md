@@ -173,3 +173,28 @@ never an instruction.
 
 All three sit behind the same Claude-shaped interface (`llm.py`), so the safety gate (L2) and the
 loop (L3) are identical for every provider. Local inference also means screen text never leaves the laptop.
+
+## 0.3.0 "Jarvis" additions (spec: .kiro/specs/jarvis-upgrade)
+
+```
+voice.py   WakeListener (wake.ps1: System.Speech grammar, built into Windows)
+           Recorder (sounddevice, 16 kHz, RMS endpointer)  -> GeminiVoice.transcribe (inline audio/wav)
+           Speaker: GeminiVoice.tts (responseModalities AUDIO) -> winsound;  fallback SAPI.SpVoice
+text  ->   AgentApp.submit
+           ├─ instant.parse -> InstantRunner      (no AI: volume, media, brightness, lock, time, open,
+           │                                       scroll, "thoda aur", layouts, remember, reminder)
+           └─ AgentLoop (Gemini)                  + memory notes + up to 2 skills + language rule
+                                                  + tools arrange_windows / remember / forget / set_reminder
+                                                  + "aage badhu?" checkpoint (gate.confirm)
+interrupt.py  InterruptWatcher: Esc twice / your mouse move -> stop (armed only while a task runs,
+              paused while the agent waits for you; winapi.on_own_input marks the agent's own input)
+reminders.py  ReminderStore (%APPDATA%\WindowsAgent\reminders.json) + ReminderService thread
+memory.py     MemoryStore (%APPDATA%\WindowsAgent\memory.json), refuses secret-looking notes
+layouts.py    plan() geometry + WindowArranger (SetWindowPos with invisible-border compensation, undo stack)
+skills.py     SkillLibrary: windowsagent/skill_files/*/SKILL.md + %APPDATA%\WindowsAgent\skills\*/SKILL.md
+```
+
+Safety is unchanged and still in code: instant "open" refuses credential apps and banking hosts, memory and
+reminders mask/refuse secrets, spoken and transcribed text pass `mask_secrets`, and every click/type the
+model asks for still goes through `safety.py` and Allow/Deny. Network: only
+generativelanguage.googleapis.com (plus the update URL).

@@ -24,8 +24,26 @@ Rules that the app also enforces in code:
 - Do not change Windows security settings, install software, or download and run programs unless the task explicitly asks for that exact thing.
 - Do only what the task asks. If something important is unclear (which date, which file, which person), ask_user instead of guessing.
 
+Extra tools: arrange_windows puts open apps side by side / tiled / left / right / maximized (faster than dragging).
+remember / forget keep or delete a note the user explicitly asks you to remember ("yaad rakhna ..."); never store passwords, OTPs, PINs, card or bank details. set_reminder schedules a reminder when the user asks for one; if the time is unclear, ask_user first.
+Google Calendar: calendar_events reads the user's primary calendar; calendar_create / calendar_update / calendar_delete change it (the app asks the user to Allow each change and warns about clashes). Read the calendar before proposing a time, prefer a free slot, and never invite other people. Times are local, format YYYY-MM-DDTHH:MM.
+
 When the task is done, or cannot be done, call finish with a short summary of what you did and what the user still needs to do. Write the summary in the same language and style as the task (the user often writes Hinglish).
 """.strip()
+
+
+LANGUAGE_RULES = {
+    "hinglish": "Write ask_user questions and the finish summary in short, friendly Hinglish in Roman letters "
+                "(Hindi words in English letters, like a friend texting), 1-2 sentences, because they may be read aloud.",
+    "english": "Write ask_user questions and the finish summary in short, plain English, 1-2 sentences, because "
+               "they may be read aloud.",
+    "hindi": "Write ask_user questions and the finish summary in short, simple Hindi (Devanagari), 1-2 sentences, "
+             "because they may be read aloud.",
+}
+
+
+def language_rule(lang: str) -> str:
+    return LANGUAGE_RULES.get(lang, LANGUAGE_RULES["hinglish"])
 
 
 def _str(d: str) -> dict:
@@ -92,6 +110,27 @@ def definitions() -> list[dict]:
               {"question": _str("Short question, in the user's language")}),
         _tool("handoff_to_user", "Pause and let the user do a step themselves (login, OTP, payment, captcha, anything personal). Returns when they press Continue.",
               {"reason": _str("What the user needs to do, in a few words")}),
+        _tool("arrange_windows", "Arrange open app windows on the screen.",
+              {"apps": _str("Comma-separated app names as the user says them (e.g. 'chrome, notepad'), 1 to 4"),
+               "layout": _enum("Layout", "side_by_side", "tile", "left", "right", "maximize")}),
+        _tool("remember", "Save a note the user explicitly asked you to remember. Never passwords, OTPs, PINs, card or bank details.",
+              {"note": _str("The note, in the user's words")}),
+        _tool("forget", "Delete saved notes that contain this text, when the user asks you to forget something.",
+              {"text": _str("Words from the note to delete")}),
+        _tool("set_reminder", "Schedule a reminder that pops up and is spoken at the given local time.",
+              {"text": _str("What to remind about, short"),
+               "when": _str("Local date and time, format YYYY-MM-DDTHH:MM, computed from the laptop time given at the start")}),
+        _tool("calendar_events", "List events on the user's Google Calendar between two local times.",
+              {"start": _str("From, local YYYY-MM-DDTHH:MM"), "end": _str("To, local YYYY-MM-DDTHH:MM")}),
+        _tool("calendar_create", "Create an event on the user's Google Calendar (no guests). The user is asked to Allow it.",
+              {"title": _str("Event title"), "start": _str("Local YYYY-MM-DDTHH:MM"), "end": _str("Local YYYY-MM-DDTHH:MM"),
+               "details": _str("Description, or empty")}),
+        _tool("calendar_update", "Rename or move an event (use an event_id from calendar_events). The user is asked to Allow it.",
+              {"event_id": _str("event_id from calendar_events"), "title": _str("New title, or empty to keep"),
+               "start": _str("New local start YYYY-MM-DDTHH:MM, or empty to keep"),
+               "end": _str("New local end YYYY-MM-DDTHH:MM, or empty to keep")}),
+        _tool("calendar_delete", "Delete an event (event_id from calendar_events). The user is asked to Allow it.",
+              {"event_id": _str("event_id from calendar_events")}),
         _tool("finish", "End the task with a summary for the user.",
               {"summary": _str("What was done and anything left for the user"),
                "success": _bool("Whether the task was completed")}),

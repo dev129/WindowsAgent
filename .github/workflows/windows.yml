@@ -11,3 +11,11 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests
       - run: python tests/windows_smoke.py
+      - name: wake.ps1 parses
+        shell: powershell
+        run: |
+          $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\windowsagent\wake.ps1", [ref]$null, [ref]$errs) | Out-Null
+          if ($errs) { $errs; exit 1 }
+          Add-Type -AssemblyName System.Speech
+          "recognizers: " + [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers().Count

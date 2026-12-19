@@ -9,11 +9,12 @@ import sys
 import threading
 from pathlib import Path
 
-DEFAULT_MODELS = {"claude": "claude-opus-5-5", "gemini": "gemini-3.8-flash", "ollama": "qwen3.5:4b"}
+DEFAULT_MODELS = {"claude": "claude-opus-5-5", "gemini": "gemini-helium", "ollama": "qwen3.5:4b"}
 PROVIDERS = ("gemini", "claude", "ollama")
 PROVIDER_NAMES = {"gemini": "Gemini", "claude": "Claude", "ollama": "Ollama (local)"}
 NEEDS_KEY = {"gemini": True, "claude": True, "ollama": False}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+LANGUAGES = ("hinglish", "english", "hindi")
 
 
 def app_dir() -> Path:
@@ -80,6 +81,7 @@ class Settings:
         self._lock = threading.Lock()
         self._d = self._load(self._file)
         self._keys = self._load(self._keys_file)
+        self.migrate()
 
     @staticmethod
     def _load(p: Path) -> dict:
@@ -151,6 +153,43 @@ class Settings:
     auto_update = property(lambda s: bool(s._get("auto_update", True)), lambda s, v: s._set("auto_update", bool(v)))
     update_url = property(lambda s: str(s._get("update_url", DEFAULT_UPDATE_URL)),
                           lambda s, v: s._set("update_url", str(v).strip()))
+
+    # voice / jarvis-upgrade (0.3.0)
+    voice_on = property(lambda s: bool(s._get("voice_on", False)), lambda s, v: s._set("voice_on", bool(v)))
+    voice_replies = property(lambda s: bool(s._get("voice_replies", True)), lambda s, v: s._set("voice_replies", bool(v)))
+    wake_phrases_text = property(lambda s: str(s._get("wake_phrases", "hey jarvis, ok jarvis")),
+                                 lambda s, v: s._set("wake_phrases", str(v).strip() or "hey jarvis, ok jarvis"))
+    voice_model = property(lambda s: str(s._get("voice_model", "gemini-helium")).strip() or "gemini-helium",
+                           lambda s, v: s._set("voice_model", str(v).strip() or "gemini-helium"))
+    tts_model = property(lambda s: str(s._get("tts_model", "gemini-3.8-flash-lite-tts")).strip() or "gemini-3.8-flash-lite-tts",
+                         lambda s, v: s._set("tts_model", str(v).strip() or "gemini-3.8-flash-lite-tts"))
+    tts_voice = property(lambda s: str(s._get("tts_voice", "Kore")).strip() or "Kore",
+                         lambda s, v: s._set("tts_voice", str(v).strip() or "Kore"))
+    reply_language = property(lambda s: s._get("reply_language", "hinglish") if s._get("reply_language", "hinglish") in LANGUAGES else "hinglish",
+                              lambda s, v: s._set("reply_language", v if v in LANGUAGES else "hinglish"))
+    checkpoint_steps = property(lambda s: max(0, min(150, int(s._get("checkpoint_steps", 15)))),
+                                lambda s, v: s._set("checkpoint_steps", max(0, min(150, int(v)))))
+    user_stop = property(lambda s: bool(s._get("user_stop", True)), lambda s, v: s._set("user_stop", bool(v)))
+
+    @property
+    def wake_phrases(self) -> list[str]:
+        out = []
+        for x in self.wake_phrases_text.replace("\n", ",").split(","):
+            x = " ".join(x.lower().split())
+            if x and x not in out:
+                out.append(x)
+        return out or ["hey jarvis"]
+
+    def migrate(self) -> None:
+        """One-time moves for older settings files (0.2.x -> 0.3.0)."""
+        if int(self._d.get("schema", 1)) < 3:
+            if self._d.get("model_gemini") == "gemini-3.8-flash":
+                self._d["model_gemini"] = "gemini-helium"
+            self._d["schema"] = 3
+            try:
+                self._save()
+            except OSError:
+                pass
 
     @property
     def extra_hard_sites(self) -> list[str]:

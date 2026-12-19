@@ -1,0 +1,40 @@
+# Implementation Plan
+
+- [x] 1. Settings and model defaults
+- [x] 1.1 Add settings: voice_on, voice_replies, wake_phrases, voice_model, tts_model, tts_voice, reply_language, checkpoint_steps; default Gemini model gemini-helium with one-time migration
+  - Settings round-trip in a test
+  - _Requirements: 1.1, 2.6, 5.4, 9.1, 9.2_
+- [x] 2. (P) Instant commands
+- [x] 2.1 instant.parse for volume, mute, media, brightness, lock, time/date, open app, scroll, "thoda aur", layouts, simple reminders
+  - Tests: positives in Hinglish and English, multi-part requests return None
+  - _Requirements: 3.1, 3.2, 3.4_
+- [x] 2.2 InstantRunner with credential-app refusal
+  - _Requirements: 3.3_
+- [x] 3. (P) Window layouts
+- [x] 3.1 layouts.plan geometry + WindowArranger (resolve by app name, apply, swap, undo) + tool arrange_windows
+  - Tests: geometry for 2/3/4 windows, missing window message, undo stack with a fake backend
+  - _Requirements: 4.1-4.6_
+- [x] 4. (P) Memory
+- [x] 4.1 MemoryStore with secret refusal, masking, prompt block; tools remember/forget
+  - _Requirements: 6.1-6.5_
+- [x] 5. (P) Reminders
+- [x] 5.1 parse_when, ReminderStore persistence, ReminderService firing + missed-within-12h; tool set_reminder
+  - _Requirements: 7.1-7.4_
+- [x] 6. (P) Skills
+- [x] 6.1 SkillLibrary loading built-in + user SKILL.md, matching, 3 built-in skills
+  - _Requirements: 8.1-8.3_
+- [x] 7. Voice
+- [x] 7.1 wav/VAD helpers, Recorder (sounddevice), WakeListener (PowerShell System.Speech), Speaker (winsound + SAPI)
+- [x] 7.2 GeminiVoice transcribe + tts with fake-post tests
+  - _Requirements: 1.1-1.5, 2.1-2.6_
+- [x] 8. Agent loop
+- [x] 8.1 Prompt pieces (memory, skills, language), new tools, checkpoint, interrupt watcher stop
+  - Test: checkpoint asks and continues/stops; remember tool stores; arrange tool calls arranger
+  - _Requirements: 5.1-5.5, 6.3, 8.2, 9.2_
+- [x] 9. GUI wiring, version 0.3.0, docs, portable build list
+  - _Requirements: 1.4, 2.3, 7.2_
+- [x] 11. Google Calendar: gcal.py (OAuth PKCE, list/get/create/update/delete, clashes), agent tools, instant read/create, Settings tab, tests with fake Google
+  - _Requirements: 10.1-10.5_
+- [x] 12. More instant commands + idle polling + measurement
+  - _Requirements: 11.1, 11.2_
+- [ ] 10. Verify on Windows (GitHub Actions) after push, and live voice/Gemini on Devansh's laptop

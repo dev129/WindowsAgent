@@ -57,6 +57,20 @@ def app_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def missing_requirements(info: dict) -> list[str]:
+    """Libraries the new version needs that this bundled Python doesn't have (then only the full
+    portable zip can update it)."""
+    import importlib.util
+    out = []
+    for mod in info.get("requires") or []:
+        try:
+            if importlib.util.find_spec(str(mod)) is None:
+                out.append(str(mod))
+        except (ImportError, ValueError):
+            out.append(str(mod))
+    return out
+
+
 def can_self_update() -> bool:
     return not getattr(sys, "frozen", False) and (app_root() / "run.pyw").exists()
 

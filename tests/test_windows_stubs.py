@@ -96,3 +96,24 @@ def test_browser_url_from_address_bar():
     from windowsagent.screen import UiElement
     els = [UiElement(1, "Button", "Back"), UiElement(2, "Edit", "Address and search bar", value="youtube.com/watch")]
     assert uia.WindowsDevice._browser_url(els) == "youtube.com/watch"
+
+
+def test_media_keys_and_own_input_hook(monkeypatch):
+    monkeypatch.setattr(W, "user32", _Dll(CALLS))
+    assert W.parse_keys("playpause") == [0xB3] and W.parse_keys("nexttrack") == [0xB0]
+    seen = []
+    monkeypatch.setattr(W, "on_own_input", lambda *xy: seen.append(xy))
+    W.press_combo("volumeup")
+    W.move(10, 20)
+    assert () in seen and (10, 20) in seen
+
+
+def test_place_window_compensates_invisible_border(monkeypatch):
+    # visible frame (DWM) is 7 px inside the outer rect on the left/right/bottom: target must grow by that
+    monkeypatch.setattr(W, "user32", _Dll(CALLS))
+    monkeypatch.setattr(W, "outer_rect", lambda h: (93, 100, 907, 607))
+    monkeypatch.setattr(W, "rect", lambda h: (100, 100, 900, 600))
+    CALLS.clear()
+    W.place_window(5, 0, 0, 960, 1040)
+    pos = [c for c in CALLS if c[0] == "SetWindowPos"][-1][1]
+    assert pos[2:6] == (-7, 0, 974, 1047)

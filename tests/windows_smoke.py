@@ -42,6 +42,17 @@ def main():
         print(txt[:2000])
         box["ok"] = "नमस्ते" in txt or "namaste" in txt
         box["apps"] = dev.find_app("notepad")
+        # 0.3.0: window layout on a real window
+        from windowsagent.layouts import WindowArranger
+        arr = WindowArranger(W.LayoutBackend())
+        msg = arr.arrange(["notepad"], "left")
+        time.sleep(0.5)
+        h = arr.last[0]
+        l, t_, r, b = W.rect(h)
+        wl, wt, wr, wb = W.work_area(h)
+        print("layout:", msg, (l, t_, r, b), "work:", (wl, wt, wr, wb))
+        box["layout"] = abs(l - wl) <= 16 and abs((r - l) - (wr - wl) // 2) <= 24
+        print("undo:", arr.undo())
 
     t = threading.Thread(target=run)
     t.start()
@@ -49,6 +60,7 @@ def main():
     p.kill()
     print("find_app(notepad):", box.get("apps"))
     assert box.get("ok"), "typed text not read back"
+    assert box.get("layout"), "notepad was not placed on the left half"
     print("SMOKE OK")
 
 

@@ -1,0 +1,40 @@
+# WindowsAgent wake word listener. Uses Windows' built-in speech recognizer (System.Speech) with a
+# tiny grammar, so nothing is downloaded and it costs almost no CPU. Writes one line per event:
+#   READY <recognizer culture>   |   HEARD <phrase>|<confidence>   |   ERROR <message>
+param([string]$Phrases = "hey jarvis|ok jarvis", [string]$Extra = "stop")
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -AssemblyName System.Speech
+  $all = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+  if ($all.Count -eq 0) { [Console]::WriteLine('ERROR no speech recognizer installed'); exit 2 }
+  $pick = $null
+  foreach ($c in @('en-IN', 'en-US', 'en-GB')) {
+    foreach ($r in $all) { if (-not $pick -and $r.Culture.Name -eq $c) { $pick = $r } }
+  }
+  if (-not $pick) { $pick = $all[0] }
+  $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($pick)
+  $wake = $Phrases.Split('|') | Where-Object { $_.Trim() -ne '' }
+  $extra = $Extra.Split('|') | Where-Object { $_.Trim() -ne '' }
+  $choices = New-Object System.Speech.Recognition.Choices
+  foreach ($w in $wake) {
+    $choices.Add($w.Trim())
+    foreach ($e in $extra) { $choices.Add(($w.Trim() + ' ' + $e.Trim())) }
+  }
+  $gb = New-Object System.Speech.Recognition.GrammarBuilder
+  $gb.Culture = $pick.Culture
+  $gb.Append($choices)
+  $engine.LoadGrammar((New-Object System.Speech.Recognition.Grammar($gb)))
+  $engine.SetInputToDefaultAudioDevice()
+  [Console]::WriteLine('READY ' + $pick.Culture.Name)
+  [Console]::Out.Flush()
+  while ($true) {
+    $res = $engine.Recognize([TimeSpan]::FromSeconds(10))
+    if ($res -ne $null) {
+      [Console]::WriteLine('HEARD ' + $res.Text + '|' + [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.00}', $res.Confidence))
+      [Console]::Out.Flush()
+    }
+  }
+} catch {
+  [Console]::WriteLine('ERROR ' + $_.Exception.Message)
+  exit 1
+}

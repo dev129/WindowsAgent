@@ -1,0 +1,14 @@
+{
+  "feature_name": "jarvis-upgrade",
+  "created_at": "2026-12-19T16:45:00Z",
+  "updated_at": "2026-12-19T16:45:00Z",
+  "language": "en",
+  "phase": "implemented-awaiting-windows-verification",
+  "approvals": {
+    "requirements": {"generated": true, "approved": false},
+    "design": {"generated": true, "approved": false},
+    "tasks": {"generated": true, "approved": false}
+  },
+  "ready_for_implementation": true,
+  "notes": "User said 'ab kaam par lag jao' (start work). Approvals are informal; build proceeds unless he objects."
+}
