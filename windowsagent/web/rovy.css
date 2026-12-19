@@ -27,7 +27,7 @@ body.solid .surface { background: var(--solid); }
 .orb { width: 34px; height: 34px; border-radius: 50%; flex: none; position: relative; border: 0; cursor: pointer;
   background: radial-gradient(circle at 35% 30%, #fff8, transparent 40%), linear-gradient(135deg, var(--a1), var(--a2));
   box-shadow: 0 0 18px color-mix(in srgb, var(--a1) 70%, transparent); }
-.orb svg { position: absolute; inset: 8px; }
+.orb svg { position: absolute; left: 50%; top: 50%; width: 52%; height: 52%; transform: translate(-50%, -50%); }
 .orb.live::before, .orb.live::after { content: ""; position: absolute; inset: -6px; border-radius: 50%;
   border: 2px solid color-mix(in srgb, var(--a2) 60%, transparent); animation: ring 1.6s ease-out infinite; }
 .orb.live::after { animation-delay: .8s; }

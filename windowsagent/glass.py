@@ -1,8 +1,8 @@
 """Glass look for Rovy's windows (Windows only, plain ctypes; every call is safe to fail).
 
-How it works: the frame is painted black, DWM is told to use the window's alpha channel
-(DwmEnableBlurBehindWindow with an empty region), the WebView inside has a transparent background,
-and a blur is put behind the window (SetWindowCompositionAttribute, works on Windows 10 1803+ and 11).
+How it works: the WebView inside has a transparent background and a blur is put behind the window
+(SetWindowCompositionAttribute accent "blur behind", Windows 10 1803+ and 11). Tested on Windows CI:
+DWM's own alpha mode (DwmEnableBlurBehindWindow) hides WebView2's content, so it is not used.
 When Windows' own "Transparency effects" is off, on battery (if the user wants), or when the user
 picks "Fast (solid)", nothing is made transparent and the page uses solid colours."""
 from __future__ import annotations
@@ -85,8 +85,9 @@ def enable_alpha(hwnd: int) -> bool:
         return False
 
 
-def set_blur(hwnd: int, on: bool) -> bool:
-    """Blur of what is behind the window. ACCENT_ENABLE_BLURBEHIND (3): cheap, works on 10 and 11."""
+def set_blur(hwnd: int, on: bool, clear: bool = False) -> bool:
+    """Blur of what is behind the window. ACCENT_ENABLE_BLURBEHIND (3): cheap, works on 10 and 11.
+    clear=True: see-through without blur (ACCENT_ENABLE_TRANSPARENTGRADIENT), used for CI pictures."""
     if not IS_WIN:
         return False
     import ctypes
@@ -99,7 +100,7 @@ def set_blur(hwnd: int, on: bool) -> bool:
     class WCAD(ctypes.Structure):
         _fields_ = [("Attribute", ctypes.c_int), ("Data", ctypes.c_void_p), ("SizeOfData", ctypes.c_size_t)]
     try:
-        a = ACCENT(3 if on else 0, 0, 0, 0)
+        a = ACCENT((2 if clear else 3) if on else 0, 2 if clear else 0, 0, 0)
         d = WCAD(19, ctypes.cast(ctypes.pointer(a), ctypes.c_void_p), ctypes.sizeof(a))  # WCA_ACCENT_POLICY
         return bool(ctypes.windll.user32.SetWindowCompositionAttribute(wintypes.HWND(hwnd), ctypes.byref(d)))
     except Exception:  # noqa: BLE001
@@ -135,7 +136,6 @@ def drag(hwnd: int) -> None:
 def apply(hwnd: int, glass: bool, size: tuple[int, int], radius: int) -> dict:
     """Sets up one window. Returns what worked (for the log and the CI screenshots)."""
     out = {"glass": False, "blur": False, "round": round_corners(hwnd, size[0], size[1], radius)}
-    if glass:
-        out["glass"] = enable_alpha(hwnd)
-        out["blur"] = set_blur(hwnd, os.environ.get("ROVY_NO_BLUR") != "1") if out["glass"] else False
+    out["blur"] = set_blur(hwnd, glass, clear=os.environ.get("ROVY_NO_BLUR") == "1")
+    out["glass"] = glass and out["blur"]
     return out

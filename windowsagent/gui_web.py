@@ -165,14 +165,14 @@ class PanelFrame(WebFrame):
 
     def __init__(self, app):
         area = wx.Display(0).GetClientArea()
-        w = 0
         tmp = wx.Frame(None)
         w, margin = tmp.FromDIP(410), tmp.FromDIP(16)
+        top = tmp.FromDIP(84)  # below the floating pill, so the two never overlap
         tmp.Destroy()
-        h = min(area.height - 2 * margin, w * 2)
+        h = min(area.height - top - margin, w * 2)
         super().__init__(app, "chat", (w, h), APP_NAME,
                          wx.STAY_ON_TOP if app.settings.always_on_top else 0)
-        self.SetPosition((area.x + area.width - w - margin, area.y + margin))
+        self.SetPosition((area.x + area.width - w - margin, area.y + top))
         self.messages: list[tuple[str, str]] = []
         self.state = ("ready", "Ready")
 
@@ -243,7 +243,7 @@ class PillFrame(WebFrame):
 
     def __init__(self, app):
         tmp = wx.Frame(None)
-        self.w, self.h0, self.gap = tmp.FromDIP(620), tmp.FromDIP(64), tmp.FromDIP(10)
+        self.w, self.h0, self.gap = tmp.FromDIP(560), tmp.FromDIP(64), tmp.FromDIP(10)
         tmp.Destroy()
         super().__init__(app, "pill", (self.w, self.h0), f"{APP_NAME} status",
                          wx.STAY_ON_TOP | wx.FRAME_TOOL_WINDOW)
