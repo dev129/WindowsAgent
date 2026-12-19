@@ -5,8 +5,7 @@ sets reminders and remembers what you tell it. Runs on a normal i5 laptop with n
 speech-to-text and voice happen in Google's Gemini (online). Logins, passwords, OTPs and payments stay yours.
 
 ## Install (once)
-1. Download `WindowsAgent-0.4.0-portable.zip` (about 48 MB) from
-   https://github.com/dev129/WindowsAgent-releases/raw/main/WindowsAgent-0.4.0-portable.zip
+1. Get `WindowsAgent-0.4.0-portable.zip` (about 48 MB): the file sent to you in chat.
 2. Right-click the zip > **Properties** > tick **Unblock** (if shown) > OK.
 3. Right-click > **Extract All…** into `Documents` (not Program Files).
 4. Open `Documents\WindowsAgent` and double-click **Start WindowsAgent.cmd**.
@@ -14,13 +13,12 @@ speech-to-text and voice happen in Google's Gemini (online). Logins, passwords, 
    Coming from 0.2.x or 0.3.0? Extract 0.4.0 into a fresh folder once. Your settings and key carry over
    (they live in `%APPDATA%\WindowsAgent`).
 
-## Updates (automatic from 0.4.0 on)
-The app checks https://github.com/dev129/WindowsAgent-releases when it starts and every 6 hours.
-When a new version is there and the agent is idle, it installs it by itself and restarts. If the new
-version needs new Python libraries, it downloads the whole portable folder (about 50 MB), checks its
-SHA-256, swaps the folders after closing and starts again; if the swap fails it starts the old version.
-Settings, key, memory, reminders and mcp.json stay. Turn it off: Settings > General > auto update.
-Only zips and `latest.json` are in that repo, no source code and no keys.
+## Updates
+The app can update itself from https://github.com/dev129/WindowsAgent-releases (start + every 6 hours,
+installs when idle, swaps the whole folder with rollback if new libraries are needed; settings, key,
+memory and mcp.json stay). That repo is **private for now**, so the automatic check quietly skips and
+nothing pops up. Until it's public, install a new version from the zip sent in chat. If you make it public
+later, updates start on their own. Turn it off: Settings > General > auto update.
 
 ## Gemini key (you make it, you paste it)
 1. Open https://aistudio.google.com/apikey, sign in with your Google account, **Create API key**.

@@ -905,9 +905,11 @@ class AgentApp(wx.App):
         def work():
             try:
                 info = updater.check(self.settings.update_url)
-            except Exception as ex:
+            except Exception:
+                # automatic checks stay silent (e.g. the releases repo is private or the laptop is offline)
                 if manual:
-                    wx.CallAfter(self.frame.add, "system", f"Could not check for updates ({ex.__class__.__name__}).")
+                    wx.CallAfter(self.frame.add, "system", "Update check abhi available nahi hai (releases page "
+                                 "nahi khula). Naya version aaye toh zip se ek baar install kar lena.")
                 return
             if not info:
                 if manual:
