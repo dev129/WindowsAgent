@@ -40,7 +40,7 @@ playing while it is still being made, so there are no separate speech-to-text an
 on the laptop it calls the app's instant commands or starts the normal agent (same safety checks and Allow).
 It keeps listening ~8 s after answering, so you can just carry on talking. The chat shows how fast the
 answer started ("Live voice: jawab 0.9 sec mein…"). If Live can't start (key, quota, model), the app
-says so and uses the classic voice for 10 minutes. Settings > Voice & Jarvis > **Voice engine**.
+says so and uses the classic voice for 10 minutes. Settings > Voice > **Voice engine**.
 - While it speaks, the mic is muted so it doesn't hear itself on laptop speakers. With headphones,
   tick **Let me interrupt it by talking**.
 - Free-tier limits for `gemini-4-live` per Google's rate-limit page: 65,000 tokens/minute, no daily
@@ -48,7 +48,7 @@ says so and uses the classic voice for 10 minutes. Settings > Voice & Jarvis > *
 - Allow / Deny answers and questions from a running task still use the classic voice ("haan" / "nahi").
 
 1. Windows Settings > Privacy & security > **Microphone**: turn on **Let desktop apps access your microphone**.
-2. WindowsAgent > Settings > **Voice & Jarvis** > tick **Listen for the wake word** > OK.
+2. WindowsAgent > Settings > **Voice** > tick **Listen for the wake word** > OK.
 3. Say **"Hey Jarvis"**, wait for the beep, then speak, e.g. *"Chrome kholo aur YouTube pe lofi chalao"*.
    Or press **Ctrl+Alt+J** (or the **Mic** button) and speak — no wake word needed.
 4. Replies and reminders are spoken (Gemini voice; Windows' own voice if that fails). Turn it off with
@@ -56,7 +56,7 @@ says so and uses the classic voice for 10 minutes. Settings > Voice & Jarvis > *
 
 After a spoken reply it listens for about 8 more seconds without the wake word, so you can just say the
 next thing ("ab isko left mein lagao"). Talk among yourselves or TV in that window is ignored (Gemini is
-asked whether the speech was meant for the assistant). Settings > Voice & Jarvis > **Follow-up listening**
+asked whether the speech was meant for the assistant). Settings > Voice > **Follow-up listening**
 (0 = off). Any language works: speak Kannada, Tamil, Marathi, English…; set **Reply language** to
 **auto** to get replies in the language you spoke.
 
@@ -120,7 +120,7 @@ Anything longer ("IRCTC pe kal ka Jaipur-Udaipur train dekho") goes to Gemini, w
 | Open the chat from any app | **Ctrl+Alt+Space** |
 | Talk now | **Ctrl+Alt+J** or **Mic** |
 | Stop the agent | **Esc twice**, move the mouse yourself, **Ctrl+Alt+Q**, Stop, "Hey Jarvis stop", or mouse to the top-left corner |
-| Long tasks | every 15 steps it asks "aage badhu?" (Settings > Voice & Jarvis to change, 0 = never) |
+| Long tasks | every 15 steps it asks "aage badhu?" (Settings > Voice to change, 0 = never) |
 | "Do this here" | press Ctrl+Alt+Space while that app is open, then type the task |
 | Your own recipes | `%APPDATA%\WindowsAgent\skills\<name>\SKILL.md` (see README) |
 
@@ -137,7 +137,7 @@ press **Continue**. **Allow / Deny:** before Send, Pay, Book, Delete, Submit or 
 - **Look at the screen:** "is graph mein sabse zyada kya hai?" — when the element list isn't enough the
   agent takes one screenshot of that window (only that window, never a password/bank/payment one) and
   sends it to Gemini. Turn on Settings > General > screenshots if you want it on every step (slower).
-- **Speed mode:** Settings > Voice & Jarvis > **Speed mode: fast** takes the shortest path and waits less
+- **Speed mode:** Settings > Voice > **Speed mode: fast** takes the shortest path and waits less
   between steps. **Custom instructions:** standing rules the agent always follows, e.g. "replies chhote
   rakhna, hamesha Chrome use karna".
 

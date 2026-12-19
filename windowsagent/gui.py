@@ -393,7 +393,7 @@ class SettingsDialog(wx.Dialog):
 
         # --- page 2: voice and Jarvis features
         v = wx.Panel(nb)
-        nb.AddPage(v, "Voice & Jarvis")
+        nb.AddPage(v, "Voice")
         g2 = wx.FlexGridSizer(cols=2, vgap=6, hgap=8)
         g2.AddGrowableCol(1)
 
@@ -1101,7 +1101,7 @@ class AgentApp(wx.App):
 
     def mcp_summary(self) -> str:
         if not self.mcp.path.exists():
-            return "No MCP servers yet. Click Open mcp.json to add one."
+            return "No MCP servers yet. Pick one below and press Add."
         if not self.mcp.started:
             return "MCP servers: starting…"
         lines = [f"{n}: " + (f"{len(s.tools)} tools ✓" if s.session else f"error: {s.error[:80]}")
