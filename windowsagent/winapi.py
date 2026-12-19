@@ -176,6 +176,8 @@ def is_app_window(hwnd: int) -> bool:
         return False
     if not title(hwnd).strip():
         return False
+    if user32.IsIconic(hwnd):
+        return True  # minimized: still an app window (its rect is a tiny off-screen box)
     l, t, r, b = rect(hwnd)
     return r - l > 40 and b - t > 30
 
