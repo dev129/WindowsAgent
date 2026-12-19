@@ -1,24 +1,29 @@
-# WindowsAgent 0.4.0 ("Jarvis") — setup (5 minutes)
+# WindowsAgent 0.5.0 ("Jarvis") — setup (5 minutes)
 
 Talk or type in Hinglish; it opens apps, reads the window, clicks and types for you, arranges windows,
 sets reminders and remembers what you tell it. Runs on a normal i5 laptop with no GPU: the thinking,
 speech-to-text and voice happen in Google's Gemini (online). Logins, passwords, OTPs and payments stay yours.
 
 ## Install (once)
-1. Get `WindowsAgent-0.4.0-portable.zip` (about 48 MB): the file sent to you in chat.
+1. Download `WindowsAgent-0.5.0-portable.zip` (about 48 MB) from
+   https://github.com/dev129/WindowsAgent/raw/main/dist/WindowsAgent-0.5.0-portable.zip
 2. Right-click the zip > **Properties** > tick **Unblock** (if shown) > OK.
 3. Right-click > **Extract All…** into `Documents` (not Program Files).
 4. Open `Documents\WindowsAgent` and double-click **Start WindowsAgent.cmd**.
    If SmartScreen says "Windows protected your PC": **More info > Run anyway**.
-   Coming from 0.2.x or 0.3.0? Extract 0.4.0 into a fresh folder once. Your settings and key carry over
-   (they live in `%APPDATA%\WindowsAgent`).
+5. On first start it adds itself to the **Start menu**: press **Win**, type **WindowsAgent**, Enter.
+   (Settings > General > Desktop shortcut adds one on the desktop too.)
 
-## Updates
-The app can update itself from https://github.com/dev129/WindowsAgent-releases (start + every 6 hours,
-installs when idle, swaps the whole folder with rollback if new libraries are needed; settings, key,
-memory and mcp.json stay). That repo is **private for now**, so the automatic check quietly skips and
-nothing pops up. Until it's public, install a new version from the zip sent in chat. If you make it public
-later, updates start on their own. Turn it off: Settings > General > auto update.
+Your settings and key live in `%APPDATA%\WindowsAgent`, so a new folder keeps them.
+
+## Updates (automatic)
+The app checks https://github.com/dev129/WindowsAgent (public) at start and every 6 hours and updates
+itself when it's idle. If a version needs new libraries it downloads the whole folder (about 50 MB),
+checks its SHA-256, swaps folders after closing and starts again; if the swap fails it starts the old one.
+- Coming from **0.3.0**: it updates to 0.5.0 by itself.
+- Coming from **0.4.0**: install 0.5.0 once from the zip above (0.4.0 looks in a repo that is still
+  private); after that it updates by itself.
+Turn it off: Settings > General > Install updates automatically.
 
 ## Gemini key (you make it, you paste it)
 1. Open https://aistudio.google.com/apikey, sign in with your Google account, **Create API key**.
@@ -29,6 +34,19 @@ later, updates start on their own. Turn it off: Settings > General > auto update
    bank/payment pages are never sent.
 
 ## Voice ("Hey Jarvis")
+**Live voice (new in 0.5.0, default):** speech-to-speech with Gemini Live (`gemini-4-live`, free tier).
+Your voice streams to Gemini while you talk, Gemini notices when you stop, and its spoken answer starts
+playing while it is still being made, so there are no separate speech-to-text and voice steps. For anything
+on the laptop it calls the app's instant commands or starts the normal agent (same safety checks and Allow).
+It keeps listening ~8 s after answering, so you can just carry on talking. The chat shows how fast the
+answer started ("Live voice: jawab 0.9 sec mein…"). If Live can't start (key, quota, model), the app
+says so and uses the classic voice for 10 minutes. Settings > Voice & Jarvis > **Voice engine**.
+- While it speaks, the mic is muted so it doesn't hear itself on laptop speakers. With headphones,
+  tick **Let me interrupt it by talking**.
+- Free-tier limits for `gemini-4-live` per Google's rate-limit page: 65,000 tokens/minute, no daily
+  request cap listed (the newer `gemini-live-1` has only 20 sessions/day free, so it isn't the default).
+- Allow / Deny answers and questions from a running task still use the classic voice ("haan" / "nahi").
+
 1. Windows Settings > Privacy & security > **Microphone**: turn on **Let desktop apps access your microphone**.
 2. WindowsAgent > Settings > **Voice & Jarvis** > tick **Listen for the wake word** > OK.
 3. Say **"Hey Jarvis"**, wait for the beep, then speak, e.g. *"Chrome kholo aur YouTube pe lofi chalao"*.
@@ -124,20 +142,27 @@ press **Continue**. **Allow / Deny:** before Send, Pay, Book, Delete, Submit or 
   rakhna, hamesha Chrome use karna".
 
 ## MCP servers (optional, extra tools)
-MCP is a standard plug: servers that others already wrote (files, GitHub, Notion, a browser, …) become
-tools the agent can use. Settings > **MCP** > **Open mcp.json**. Same format as Claude Desktop:
+MCP is a standard plug: servers that others already wrote become tools the agent can use. Node.js is
+already on your laptop, so: Settings > **MCP** > pick one > **Add** > it starts and the chat says
+"MCP ready: files (14 tools)". **Check Node.js** confirms Node works.
+
+| Preset | What it gives | Note |
+|---|---|---|
+| Files | read, write, search files | only inside the folder you pick |
+| Memory | a notes/knowledge graph the agent keeps | stored by the server on your laptop |
+| Browser (Playwright) | its own browser it can drive | first run downloads ~150 MB; heavier |
+
+Others: **Open mcp.json** (same format as Claude Desktop), e.g.
 ```json
-{"mcpServers": {
-  "files": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\YOU\\Documents"]}
-}}
+{"mcpServers": {"files": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\YOU\\Documents"]}}}
 ```
-- Most servers need **Node.js** (https://nodejs.org, LTS). Remote servers use `{"url": "https://…/mcp"}`.
-- Each local server is a separate process: the filesystem server took about 115 MB of RAM in my test.
-  On 8 GB keep it to 1-2 servers.
-- A tool the server doesn't mark as read-only asks for your **Allow** every time. Results are treated as
-  data, secrets in them are masked.
-- If a server needs a token, put it only in `mcp.json` on your laptop, never in chat.
-- After editing, press **Reload MCP servers**. The chat shows "MCP ready: files (14 tools)".
+Each local server is its own process (the files server used about 115 MB of RAM in my test), so keep
+1-2 on 8 GB. A tool that the server doesn't mark read-only asks for your **Allow** every time. Tokens go
+only in `mcp.json` on your laptop, never in chat.
+
+## Look
+Chat bubbles, a status chip (Ready / Sun raha hoon / Soch raha hoon / Bol raha hoon / Kaam chalu /
+Tumhari baari), quick buttons, light and dark: Settings > General > **Look** (Same as Windows / Light / Dark).
 
 ## What it never does
 - Never reads or sends password / OTP / PIN / card fields, or bank and payment sites, to the AI.
@@ -153,13 +178,12 @@ tools the agent can use. Settings > **MCP** > **Open mcp.json**. Same format as 
 - It can't click inside an app started "as administrator": run WindowsAgent as administrator too.
 
 ## Testing so far (honest)
-On Linux here: 156 unit tests (instant commands, layouts, multi-monitor maths, site grid, drawing layout,
-memory, reminders, skills, Google Calendar with a fake Google, voice request handling, follow-up chatter
-rule, speed mode, MCP with a real stdio server process, self-update download/checksum/unpack, agent loop,
-safety gate). MCP was also run against the real `@modelcontextprotocol/server-filesystem` via npx: 14 tools,
-read and list worked, a file outside the allowed folder was refused.
-On Windows (GitHub's Windows machine, no mic or speaker there): the same tests, Notepad typed and read back,
-window left + undo, minimize/restore, the drawing window's click-through, the folder-swap update script,
-and opening two sites in a grid.
-Not run yet: your microphone, the wake word with your voice, speakers, a second monitor, live Gemini calls
-with your key, Google Calendar sign-in. If something breaks, send me what the chat or crash.log says.
+On Linux here: 171 unit tests, including the WebSocket client against a local test server, the Live
+session (tool calls, transcripts, interruptions, half-duplex, errors that hide the key), themes, Start menu
+shortcut script, MCP presets and the update URL list. The WebSocket client also reached Google's real
+Live endpoint (with a fake key Google answered "API key not valid", which proves the connection works).
+On Windows (GitHub's Windows machine): the same tests, the Notepad smoke test, the Live endpoint through
+Windows' own certificates, the real app started with screenshots of the new UI, and the Start menu
+shortcut created.
+Not run yet: a real Live conversation (needs your key and mic), how fast it is on your laptop (the chat
+prints the times), wake word with your voice, a second monitor, Google Calendar sign-in.

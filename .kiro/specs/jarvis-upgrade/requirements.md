@@ -151,3 +151,22 @@ Studio, pasted by him into Settings). Everything that runs locally must be light
 
 ### Requirement 15: Secrets in tool output
 1. Text from MCP results, screen text and memory shall have API-key and token shapes masked.
+
+### Requirement 16: Speech-to-speech voice (his ask 19 Dec: "speech to speech ko implement karo … takki latency kam ho")
+1. Voice shall stream mic audio to a Gemini Live model and play its spoken answer while it arrives.
+2. Default model shall be one available on the free tier without a small daily cap (gemini-4-live; gemini-live-1 has 20 RPD free).
+3. Laptop actions shall go through one tool that runs instant commands or starts the normal agent; the Live model never sees the screen.
+4. If Live can't start, the classic pipeline shall be used and the reason shown; the API key never appears in messages.
+5. Latency of both pipelines shall be logged in the chat so they can be compared on his laptop.
+
+### Requirement 17: Updates from the public repo (he made dev129/WindowsAgent public)
+1. The updater shall try dev129/WindowsAgent/main/dist/latest.json first and the releases repo second.
+
+### Requirement 18: Windows search
+1. The app shall add a per-user Start menu shortcut with an icon on start (no admin), and fix it if the folder moved.
+
+### Requirement 19: MCP made easy (Node.js is installed)
+1. Settings shall add Files (folder picker), Memory and Browser servers in one click and check Node.js.
+
+### Requirement 20: UI
+1. The chat shall show bubbles, a status chip (ready/listening/thinking/speaking/working/waiting), quick buttons and light/dark themes.

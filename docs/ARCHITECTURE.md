@@ -223,3 +223,23 @@ updater.py    app-only update, or full portable update when latest.json "require
 safety.py     mask_secrets also hides API keys/tokens (Google AIza…, sk-…, ghp_…, xox…, AKIA…, JWT, Bearer)
 ```
 Releases: public repo dev129/WindowsAgent-releases holds only the zips, latest.json and a README.
+
+## 0.5.0 additions (spec requirements 16-20)
+
+```
+live.py       LiveSession over BidiGenerateContent (wss, ?key=): setup = model gemini-4-live,
+              responseModalities AUDIO, prebuilt voice, input/output transcription, proactiveAudio,
+              automatic VAD (silence 600 ms), one tool run_on_laptop(request).
+              Mic 16 kHz PCM chunks (100 ms) -> realtimeInput.audio; serverContent.modelTurn audio
+              (24 kHz PCM) -> Player (sounddevice stream, plays while it arrives); interrupted -> flush.
+              Half duplex by default (no mic upload while playing + 0.3 s). Ends after idle_s quiet,
+              5 min, Stop, GoAway, or right after a turn that started a bigger task.
+              run_on_laptop: instant command -> its reply; else AgentLoop starts, session ends.
+              First-audio latency (end of your speech -> first sound) is logged in the chat.
+wsclient.py   RFC 6455 client on the standard library (TLS, HTTPS_PROXY CONNECT, masking, fragments,
+              ping/pong, close codes) so no new library is needed and app-only updates keep working.
+shortcuts.py  per-user Start menu .lnk (icon, description) made/fixed at start-up; desktop shortcut.
+ui_theme.py   light/dark palettes, chat bubbles as HTML for wx.html.HtmlWindow, status chip states.
+updater.py    check_any(): dev129/WindowsAgent/main/dist/latest.json first, releases repo second.
+mcp_client.py MCP_PRESETS (files / memory / browser), add_preset(), node_version().
+```

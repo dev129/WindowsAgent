@@ -1,4 +1,4 @@
-# WindowsAgent 0.4.0 ("Jarvis")
+# WindowsAgent 0.5.0 ("Jarvis")
 
 A Hinglish voice assistant **and** a Pilot that drives your Windows laptop, in one app.
 Say "Hey Jarvis" (or press Ctrl+Alt+J), talk, and it does the work: opens apps, reads the window through
@@ -29,7 +29,10 @@ Spec (cc-sdd): [.kiro/specs/jarvis-upgrade](.kiro/specs/jarvis-upgrade).
 | Sites in a 2x2 browser-window grid, other display, minimize/restore/close, zoom, window screenshot | Skydive demos | local (Win32) |
 | Speed mode, custom instructions | Skydive demos | prompt + shorter waits |
 | MCP client: add any MCP server (stdio or HTTP) as tools, Allow for non-read-only tools | your ask | `mcp_client.py` |
-| Self-update incl. new libraries (full portable swap with rollback) | your ask | public releases repo |
+| Self-update incl. new libraries (full portable swap with rollback) | your ask | public repo `dist/` |
+| Speech-to-speech voice (Gemini Live, streamed both ways), classic voice as fallback | your ask | `live.py`, stdlib WebSocket `wsclient.py` |
+| Start menu entry (Windows search) with an icon, no admin | your ask | `shortcuts.py` |
+| New chat look: bubbles, status chip, light/dark, quick buttons; MCP presets | your ask | wx.html, `ui_theme.py` |
 
 Credits: ideas (no code) from [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0),
 [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) (Apache-2.0) and

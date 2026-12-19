@@ -55,3 +55,11 @@
 - [x] 19. API-key masking in safety.mask_secrets
   - _Requirements: 15.1_
 - [ ] 20. Push, Windows CI, publish 0.4.0 zips to the releases repo (needs the repo public for downloads)
+
+## 0.5.0
+- [x] 21. wsclient.py + live.py + VoiceController live path with classic fallback; latency logging (_Req 16_)
+- [x] 22. updater.check_any + default URL list + settings migration (_Req 17_)
+- [x] 23. shortcuts.py + icon (build/make_icon.py) + ensure_start_menu at start (_Req 18_)
+- [x] 24. MCP presets, add_preset, node_version, Settings MCP tab (_Req 19_)
+- [x] 25. ChatFrame redesign, ui_theme.py, Look setting, CI screenshots (_Req 20_)
+- [ ] 26. Publish 0.5.0 in dist/ (latest.json), Windows CI, report with screenshots

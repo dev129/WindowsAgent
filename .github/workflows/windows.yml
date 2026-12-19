@@ -14,6 +14,9 @@ jobs:
       - name: UI screenshots + Start menu shortcut
         timeout-minutes: 5
         run: python tests/ui_shots.py shots
+      - name: Print screenshots (base64, for review without artifact download)
+        if: always()
+        run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').glob('*.png'))]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
