@@ -1028,9 +1028,13 @@ class AgentApp(wx.App):
                 self.show_chat()
                 wx.CallLater(800, step, 31)
             elif i == 31:
-                sim = wx.UIActionSimulator()
-                sim.Text("time kya hai")
-                sim.Char(wx.WXK_RETURN)
+                try:
+                    sim = wx.UIActionSimulator()
+                    for ch in "time kya hai":
+                        sim.Char(ord(ch))
+                    sim.Char(wx.WXK_RETURN)
+                except Exception as ex:  # noqa: BLE001 - CI only; keep going to the settings shot
+                    info["typed_error"] = repr(ex)
                 wx.CallLater(2500, step, 32)
             elif i == 32:
                 info["typed_ok"] = ("user", "time kya hai") in getattr(f, "messages", [])
