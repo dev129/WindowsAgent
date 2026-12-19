@@ -1,5 +1,8 @@
 name: windows
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ["design/**", "tests/ui_probe.py", ".github/workflows/design.yml"]
+  workflow_dispatch:
 jobs:
   test:
     runs-on: windows-latest

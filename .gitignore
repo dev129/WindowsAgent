@@ -4,3 +4,4 @@ keys.json
 settings.json
 *.log
 build/out/
+design/mockups/_build/

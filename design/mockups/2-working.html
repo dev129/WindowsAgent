@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.panel { position:absolute; left:50%; top:18px; transform:translateX(-50%); width:560px; border-radius:24px; padding:16px; }
+.head { display:flex; align-items:center; gap:12px; }
+.head .t { flex:1; } .head .t b { display:block; font-size:15px; font-weight:600; } .head .t span { font-size:12px; }
+.steps { margin:14px 4px 4px; display:grid; gap:9px; font-size:13.5px; }
+.steps div { display:flex; gap:10px; align-items:center; }
+.dot { width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font-size:11px; flex:none; }
+.ok { background:rgba(81,207,102,.25); color:#8ce99a; border:1px solid rgba(140,233,154,.5); }
+.run { border:2px solid #74c0fc; border-top-color:transparent; }
+.ask { margin-top:14px; padding:14px; border-radius:16px; background:rgba(255,255,255,.08); border:1px solid rgba(255,212,59,.45); }
+.ask .q { font-size:14px; font-weight:600; margin-bottom:4px; } .ask .d { font-size:13px; margin-bottom:12px; }
+.ask .ev { display:flex; gap:12px; align-items:center; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.22); margin-bottom:12px; }
+.ev .day { width:44px; text-align:center; border-radius:10px; background:rgba(92,124,250,.35); padding:4px 0; font-size:11px; line-height:1.2; } .ev .day b { font-size:17px; display:block; }
+.actions { display:flex; gap:10px; justify-content:flex-end; }
+.speak { display:flex; gap:3px; align-items:center; }
+.speak b { width:3px; border-radius:2px; background:#a5d8ff; display:block; }
+</style></head><body>
+<!--DESKTOP-->
+<div class="panel glass">
+  <div class="head"><div class="orb live"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div>
+    <div class="t"><b>Calendar mein gym add kar raha hoon</b><span class="muted">Bol raha hoon: "Kal 6 se 7 baje free ho, add karun?"</span></div>
+    <div class="speak"><b style="height:6px"></b><b style="height:12px"></b><b style="height:18px"></b><b style="height:10px"></b><b style="height:16px"></b><b style="height:8px"></b><b style="height:14px"></b></div>
+    <button class="btn stop">■ Stop</button></div>
+  <div class="steps">
+    <div><span class="dot ok">✓</span>Google Calendar dekha</div>
+    <div><span class="dot ok">✓</span>Kal 6:00 – 7:00 PM khaali hai</div>
+    <div><span class="dot run"></span><span>Tumhari haan ka wait</span></div>
+  </div>
+  <div class="ask">
+    <div class="q">Ye event add karun?</div>
+    <div class="d muted">Calendar badalne se pehle main hamesha poochta hoon.</div>
+    <div class="ev"><div class="day">SUN<b>20</b></div><div><b style="font-size:14px">Gym</b><div class="muted" style="font-size:12.5px">Kal, 6:00 – 7:00 PM · Primary calendar</div></div></div>
+    <div class="actions"><button class="btn">Mat karo</button><button class="btn primary">Haan, add karo</button></div>
+  </div>
+</div>
+<div class="tag">Mockup 2/4 · Kaam chal raha hai + Allow</div>
+</body></html>

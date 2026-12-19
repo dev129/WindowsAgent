@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.dim { position:absolute; inset:0 0 44px 0; background:rgba(5,8,20,.25); }
+.sheet { position:absolute; left:50%; top:50%; transform:translate(-50%,-54%); width:800px; height:540px; border-radius:24px; display:flex; overflow:hidden; }
+.nav { width:200px; padding:18px 12px; border-right:1px solid rgba(255,255,255,.1); background:rgba(0,0,0,.12); }
+.nav h3 { font-size:15px; margin:2px 10px 16px; }
+.nav div { padding:9px 12px; border-radius:10px; font-size:13.5px; margin-bottom:3px; color:rgba(240,243,252,.8); }
+.nav .on { background:rgba(255,255,255,.12); color:#fff; box-shadow:inset 3px 0 0 #74c0fc; }
+.body { flex:1; padding:22px 26px; overflow:hidden; }
+.body h2 { font-size:19px; margin-bottom:4px; } .body > p { font-size:12.5px; margin-bottom:18px; }
+.row { display:flex; align-items:center; justify-content:space-between; padding:13px 0; border-top:1px solid rgba(255,255,255,.08); }
+.row .l b { font-size:13.5px; font-weight:600; display:block; } .row .l span { font-size:12px; }
+.seg { display:flex; padding:3px; border-radius:11px; background:rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.1); }
+.seg span { font-size:12.5px; padding:6px 13px; border-radius:8px; color:rgba(240,243,252,.75); }
+.seg .on { background:rgba(255,255,255,.16); color:#fff; }
+.sw { width:42px; height:24px; border-radius:12px; background:rgba(255,255,255,.18); position:relative; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; }
+.sw.on { background:linear-gradient(135deg,#5c7cfa,#4dabf7); } .sw.on::after { left:21px; }
+.slider { width:200px; height:6px; border-radius:3px; background:rgba(255,255,255,.18); position:relative; }
+.slider i { position:absolute; left:0; top:0; bottom:0; width:65%; border-radius:3px; background:linear-gradient(90deg,#5c7cfa,#4dabf7); }
+.slider b { position:absolute; left:calc(65% - 8px); top:-5px; width:16px; height:16px; border-radius:50%; background:#fff; }
+.prev { display:flex; gap:14px; }
+.prev div { width:150px; height:72px; border-radius:12px; padding:10px; font-size:12px; position:relative; }
+.prev .g { background:rgba(22,24,36,.45); border:2px solid #74c0fc; backdrop-filter:blur(6px); }
+.prev .s { background:#1b1e2c; border:1px solid rgba(255,255,255,.14); }
+.prev span { position:absolute; bottom:8px; left:10px; font-size:11px; color:rgba(255,255,255,.65); }
+.sw-c { display:flex; gap:8px; } .sw-c i { width:22px; height:22px; border-radius:50%; display:block; }
+</style></head><body>
+<!--DESKTOP-->
+<div class="dim"></div>
+<div class="sheet glass">
+  <div class="nav"><h3>Settings</h3>
+    <div>General</div><div>Voice</div><div>Google Calendar</div><div>MCP tools</div><div class="on">Look</div><div>Updates</div><div>About</div></div>
+  <div class="body"><h2>Look</h2><p class="muted">Glass sundar lagta hai, purane laptop pe "Fast" thoda halka chalta hai.</p>
+    <div class="row"><div class="l"><b>Style</b><span class="muted">Glass ya solid</span></div>
+      <div class="prev"><div class="g"><b>Glass</b><span>Blur + transparent</span></div><div class="s"><b>Fast (solid)</b><span>Kam GPU</span></div></div></div>
+    <div class="row"><div class="l"><b>Theme</b><span class="muted">Windows ke saath badle</span></div>
+      <div class="seg"><span class="on">Auto</span><span>Dark</span><span>Light</span></div></div>
+    <div class="row"><div class="l"><b>Glass kitna transparent</b><span class="muted">Zyada = peeche ka zyada dikhega</span></div><div class="slider"><i></i><b></b></div></div>
+    <div class="row"><div class="l"><b>Battery pe Fast mode</b><span class="muted">Charger hatate hi solid ho jaayega</span></div><div class="sw on"></div></div>
+    <div class="row"><div class="l"><b>Accent colour</b><span class="muted">Orb aur buttons ka rang</span></div>
+      <div class="sw-c"><i style="background:linear-gradient(135deg,#5c7cfa,#4dabf7);box-shadow:0 0 0 2px #fff"></i><i style="background:#20c997"></i><i style="background:#f06595"></i><i style="background:#fd7e14"></i><i style="background:#868e96"></i></div></div>
+  </div>
+</div>
+<div class="tag">Mockup 4/4 · Settings (Look)</div>
+</body></html>

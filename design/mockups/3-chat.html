@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.chat { position:absolute; right:18px; top:18px; bottom:62px; width:410px; border-radius:22px; display:flex; flex-direction:column; overflow:hidden; }
+.top { display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid rgba(255,255,255,.1); }
+.top .orb { width:30px; height:30px; } .top .orb svg { inset:7px; }
+.top .n { flex:1; } .top .n b { font-size:14px; display:block; } .top .n span { font-size:11.5px; }
+.live { display:inline-block; width:7px; height:7px; border-radius:50%; background:#69db7c; margin-right:5px; box-shadow:0 0 8px #69db7c; }
+.ib { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; background:rgba(255,255,255,.08); font-size:14px; color:rgba(255,255,255,.8); }
+.msgs { flex:1; padding:14px 14px 6px; display:flex; flex-direction:column; gap:10px; }
+.me { align-self:flex-end; max-width:78%; background:linear-gradient(135deg, rgba(92,124,250,.85), rgba(77,171,247,.85)); padding:9px 13px; border-radius:16px 16px 4px 16px; font-size:13.5px; }
+.ai { align-self:flex-start; max-width:88%; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.08); padding:10px 13px; border-radius:16px 16px 16px 4px; font-size:13.5px; line-height:1.45; }
+.chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.chip { font-size:11.5px; padding:3px 8px; border-radius:8px; background:rgba(81,207,102,.16); color:#b2f2bb; border:1px solid rgba(140,233,154,.25); }
+.ev { display:flex; gap:10px; padding:7px 0; border-top:1px solid rgba(255,255,255,.08); font-size:12.5px; } .ev:first-of-type { border-top:0; }
+.ev .tm { width:68px; color:#a5d8ff; flex:none; }
+.quick { display:flex; gap:6px; padding:6px 14px; }
+.quick span { font-size:12px; padding:5px 10px; border-radius:20px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.1); }
+.input { margin:8px 12px 12px; display:flex; align-items:center; gap:8px; padding:7px 7px 7px 14px; border-radius:16px; background:rgba(0,0,0,.25); border:1px solid rgba(255,255,255,.14); }
+.input span { flex:1; font-size:13.5px; } .input .orb { width:34px; height:34px; } .input .orb svg { inset:8px; }
+.send { width:34px; height:34px; border-radius:11px; display:grid; place-items:center; background:rgba(255,255,255,.12); }
+.idle { position:absolute; left:50%; top:18px; transform:translateX(-50%); border-radius:22px; padding:7px 10px 7px 8px; display:flex; align-items:center; gap:10px; font-size:13px; }
+.idle .orb { width:30px; height:30px; } .idle .orb svg { inset:7px; }
+</style></head><body>
+<!--DESKTOP-->
+<div class="idle glass"><div class="orb"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><span class="muted">Bolo ya likho…</span><span class="kbd">Ctrl + Space</span></div>
+<div class="chat glass">
+  <div class="top"><div class="orb"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><div class="n"><b>WindowsAgent</b><span class="muted"><span class="live"></span>Ready · Live voice</span></div>
+    <div class="ib">⚙</div><div class="ib">—</div></div>
+  <div class="msgs">
+    <div class="me">aaj ka schedule batao</div>
+    <div class="ai">Aaj 3 cheezein hain, pehli 10 baje:
+      <div style="margin-top:8px">
+        <div class="ev"><span class="tm">10:00 AM</span><span>Project review meeting</span></div>
+        <div class="ev"><span class="tm">2:30 PM</span><span>DSA practice (2 hr)</span></div>
+        <div class="ev"><span class="tm">6:00 PM</span><span>Gym</span></div></div></div>
+    <div class="me">chrome aur vs code side by side kar do</div>
+    <div class="ai">Ho gaya, Chrome left aur VS Code right mein hai.
+      <div class="chips"><span class="chip">✓ 2 windows mili</span><span class="chip">✓ Snap left/right</span></div></div>
+  </div>
+  <div class="quick"><span>📅 Aaj ka schedule</span><span>▦ Tile windows</span><span>🔋 Battery</span></div>
+  <div class="input"><span class="muted">Kuch bhi likho…</span><div class="orb"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><div class="send">➤</div></div>
+</div>
+<div class="tag">Mockup 3/4 · Chat panel</div>
+</body></html>

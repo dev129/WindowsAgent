@@ -1,0 +1,24 @@
+name: design
+on:
+  push:
+    paths: ["design/**", "tests/ui_probe.py", ".github/workflows/design.yml"]
+  workflow_dispatch:
+jobs:
+  mockups:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Render mockups with headless Edge
+        run: python design/render.py shots
+      - name: Glass probe (pywebview + WebView2 + blur)
+        if: always()
+        timeout-minutes: 6
+        run: |
+          pip install pywebview pillow wxPython==4.3.2
+          python tests/ui_probe.py shots
+      - name: Print screenshots (base64)
+        if: always()
+        run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').glob('*.png'))]"
