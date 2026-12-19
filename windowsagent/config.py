@@ -14,7 +14,8 @@ PROVIDERS = ("gemini", "claude", "ollama")
 PROVIDER_NAMES = {"gemini": "Gemini", "claude": "Claude", "ollama": "Ollama (local)"}
 NEEDS_KEY = {"gemini": True, "claude": True, "ollama": False}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-LANGUAGES = ("hinglish", "english", "hindi")
+LANGUAGES = ("hinglish", "english", "hindi", "auto")
+SPEEDS = ("default", "fast")
 
 
 def app_dir() -> Path:
@@ -170,6 +171,13 @@ class Settings:
     checkpoint_steps = property(lambda s: max(0, min(150, int(s._get("checkpoint_steps", 15)))),
                                 lambda s, v: s._set("checkpoint_steps", max(0, min(150, int(v)))))
     user_stop = property(lambda s: bool(s._get("user_stop", True)), lambda s, v: s._set("user_stop", bool(v)))
+    follow_up_s = property(lambda s: max(0, min(20, int(s._get("follow_up_s", 8)))),
+                           lambda s, v: s._set("follow_up_s", max(0, min(20, int(v)))))
+    speed = property(lambda s: s._get("speed", "default") if s._get("speed", "default") in SPEEDS else "default",
+                     lambda s, v: s._set("speed", v if v in SPEEDS else "default"))
+    custom_instructions = property(lambda s: str(s._get("custom_instructions", ""))[:2000],
+                                   lambda s, v: s._set("custom_instructions", str(v or "").strip()[:2000]))
+    effective_effort = property(lambda s: "low" if s.speed == "fast" else s.effort)
 
     @property
     def wake_phrases(self) -> list[str]:
@@ -182,10 +190,16 @@ class Settings:
 
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
+        changed = int(self._d.get("schema", 1)) < 4
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
             self._d["schema"] = 3
+        if int(self._d.get("schema", 1)) < 4:
+            if self._d.get("update_url") in OLD_UPDATE_URLS:
+                self._d.pop("update_url", None)  # repo is private: updates come from the releases repo
+            self._d["schema"] = 4
+        if changed:
             try:
                 self._save()
             except OSError:
@@ -196,4 +210,5 @@ class Settings:
         return [x.strip().lower() for x in self.extra_hard_sites_text.replace("\n", ",").split(",") if x.strip()]
 
 
-DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json"
+DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json"
+OLD_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json",)

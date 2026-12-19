@@ -25,6 +25,8 @@ from .config import DEFAULT_MODELS, EFFORTS, LANGUAGES, NEEDS_KEY, PROVIDERS, Se
 from .interrupt import InterruptWatcher
 from .layouts import WindowArranger
 from .llm import OllamaClient
+from .mcp_client import McpHub, write_template
+from .overlay import OverlayWindow
 from .memory import MemoryStore
 from .reminders import ReminderService, ReminderStore
 from .skills import SkillLibrary
@@ -297,7 +299,7 @@ class SettingsDialog(wx.Dialog):
         self.voice_replies = row2("", wx.CheckBox(v, label="Speak replies and reminders out loud"))
         self.voice_replies.SetValue(st.voice_replies)
         self.wake = row2("Wake words\n(comma separated)", wx.TextCtrl(v, value=st.wake_phrases_text))
-        self.lang = row2("Reply language", wx.Choice(v, choices=list(LANGUAGES)))
+        self.lang = row2("Reply language\n(auto = same as you)", wx.Choice(v, choices=list(LANGUAGES)))
         self.lang.SetStringSelection(st.reply_language)
         self.voice_model = row2("Speech-to-text model", wx.TextCtrl(v, value=st.voice_model))
         self.tts_model = row2("Voice (TTS) model", wx.TextCtrl(v, value=st.tts_model))
@@ -306,6 +308,13 @@ class SettingsDialog(wx.Dialog):
                                wx.SpinCtrl(v, min=0, max=150, initial=st.checkpoint_steps))
         self.user_stop = row2("", wx.CheckBox(v, label="Stop when I press Esc twice or move the mouse"))
         self.user_stop.SetValue(st.user_stop)
+        self.follow_up = row2("Follow-up listening\n(seconds after a spoken\nreply, 0 = off)",
+                              wx.SpinCtrl(v, min=0, max=20, initial=st.follow_up_s))
+        self.speed = row2("Speed mode", wx.Choice(v, choices=["default", "fast (fewer checks)"]))
+        self.speed.SetSelection(1 if st.speed == "fast" else 0)
+        self.custom = row2("Custom instructions\n(always followed)",
+                           wx.TextCtrl(v, value=st.custom_instructions, style=wx.TE_MULTILINE, size=(-1, 70)))
+        self.custom.SetHint("e.g. Mujhe hamesha Chrome mein kholna. Replies bahut chhote rakhna.")
         hint = wx.StaticText(v, label="Voice uses your Gemini key (online). Wake word uses Windows' own speech engine,\n"
                                       "so nothing is downloaded. Ctrl+Alt+J or the Mic button = talk now.\n"
                                       "Your skills: %APPDATA%\\WindowsAgent\\skills\\<name>\\SKILL.md")
@@ -338,6 +347,28 @@ class SettingsDialog(wx.Dialog):
         c.SetSizer(cs)
         self._cal_refresh()
 
+        # --- page 4: MCP servers
+        m = wx.Panel(nb)
+        nb.AddPage(m, "MCP")
+        self.mcp_status = wx.StaticText(m, label=app.mcp_summary())
+        b_open = wx.Button(m, label="Open mcp.json")
+        b_reload = wx.Button(m, label="Reload MCP servers")
+        b_open.Bind(wx.EVT_BUTTON, self.on_mcp_open)
+        b_reload.Bind(wx.EVT_BUTTON, self.on_mcp_reload)
+        mhelp = wx.StaticText(m, label="MCP servers add tools (files, GitHub, Notion, browser…). Same format as Claude Desktop:\n"
+                                       '{"mcpServers": {"files": {"command": "npx", "args": ["-y",\n'
+                                       '  "@modelcontextprotocol/server-filesystem", "C:\\\\Users\\\\you\\\\Documents"]}}}\n'
+                                       "Local servers need Node.js. Each one is a process (about 100 MB RAM), so keep 1-2.\n"
+                                       "A tool the server doesn't mark read-only asks for your Allow every time.\n"
+                                       "Put API tokens only in mcp.json on this laptop, never in chat.")
+        mhelp.SetForegroundColour(wx.Colour(90, 90, 90))
+        ms = wx.BoxSizer(wx.VERTICAL)
+        ms.Add(self.mcp_status, 0, wx.ALL, 10)
+        ms.Add(b_open, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        ms.Add(b_reload, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        ms.Add(mhelp, 0, wx.ALL, 10)
+        m.SetSizer(ms)
+
         s = wx.BoxSizer(wx.VERTICAL)
         s.Add(nb, 1, wx.EXPAND | wx.ALL, 6)
         s.Add(self.CreateButtonSizer(wx.OK | wx.CANCEL), 0, wx.EXPAND | wx.ALL, 10)
@@ -347,6 +378,23 @@ class SettingsDialog(wx.Dialog):
 
     def _msg(self, text):
         wx.MessageBox(text, "WindowsAgent", parent=self)
+
+    def on_mcp_open(self, e):
+        path = self.app.mcp.path
+        write_template(path)
+        os.startfile(str(path))  # opens in the default editor (Notepad)
+
+    def on_mcp_reload(self, e):
+        if self.app.loop.running:
+            self._msg("Task chal raha hai. Khatam hone ke baad reload karo.")
+            return
+        self.mcp_status.SetLabel("Starting MCP servers…")
+        self.app.start_mcp(done=lambda: wx.CallAfter(self._mcp_done))
+
+    def _mcp_done(self):
+        if self:
+            self.mcp_status.SetLabel(self.app.mcp_summary())
+            self.Layout()
 
     def _cal_refresh(self):
         a = self.app.gauth
@@ -437,6 +485,9 @@ class SettingsDialog(wx.Dialog):
         st.tts_voice = self.tts_voice.GetValue()
         st.checkpoint_steps = self.checkpoint.GetValue()
         st.user_stop = self.user_stop.GetValue()
+        st.follow_up_s = self.follow_up.GetValue()
+        st.speed = "fast" if self.speed.GetSelection() == 1 else "default"
+        st.custom_instructions = self.custom.GetValue()
         set_autostart(self.autostart.GetValue())
         self.app.apply_on_top()
         self.app.voice.apply_settings(restart=True)
@@ -555,6 +606,52 @@ class WindowsSystem:
     def battery(self):
         return W.battery()
 
+    def open_new_window(self, url: str) -> bool:
+        from . import apps
+        return apps.open_new_window(url)
+
+    def window_screenshot(self) -> str | None:
+        """Saves the front window (not a password/banking one) as a PNG in Pictures\\WindowsAgent."""
+        import datetime as _dt
+        from . import safety
+        from PIL import ImageGrab
+        wins = [w for w in self.arranger.b.windows() if not safety.is_hard_process(w[2])
+                and not safety.HARD_TITLE_WORDS.search(w[1] or "")]
+        if not wins:
+            return None
+        l, t, r, b = W.rect(wins[0][0])
+        if r - l < 10 or b - t < 10:
+            return None
+        folder = Path(os.path.expanduser("~")) / "Pictures" / "WindowsAgent"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"window-{_dt.datetime.now():%Y%m%d-%H%M%S}.png"
+        ImageGrab.grab(bbox=(l, t, r, b), all_screens=True).save(path)
+        return str(path)
+
+    def clear_drawing(self) -> None:
+        wx.CallAfter(wx.GetApp().overlay.clear)
+
+    def open_file(self, path: str) -> bool:
+        try:
+            os.startfile(path)  # type: ignore[attr-defined]
+            return True
+        except OSError:
+            return False
+
+
+class OverlayProxy:
+    """The agent thread's handle on the drawing window: every call runs on the GUI thread."""
+
+    def __init__(self, app: "AgentApp"):
+        self.app = app
+
+    def show(self, shapes) -> None:
+        wx.CallAfter(self.app.overlay.show, shapes)
+
+    def clear(self) -> None:
+        if self.app.overlay.shapes:
+            wx.CallAfter(self.app.overlay.clear)
+
 
 class AgentApp(wx.App):
     def OnInit(self):
@@ -573,11 +670,15 @@ class AgentApp(wx.App):
         self.watcher = InterruptWatcher(W.esc_down, W.cursor)
         W.on_own_input = self.watcher.note_own_input
         self.watcher.start()
+        self.mcp = McpHub(folder / "mcp.json", log=lambda k, t: wx.CallAfter(self.frame.add, k, t))
+        self.overlay = OverlayWindow()
+        self.last_spoken = False
         self.loop = AgentLoop(self.settings, self.device, self.gate,
                               log=lambda k, t: wx.CallAfter(self.frame.add, k, t),
                               status=lambda s: wx.CallAfter(self._status, s),
                               arranger=self.arranger, memory=self.memory, reminder_store=self.reminder_store,
-                              skills=self.skills, interrupt=self.watcher, calendar=self.calendar)
+                              skills=self.skills, interrupt=self.watcher, calendar=self.calendar,
+                              mcp=self.mcp, overlay=OverlayProxy(self))
         self.instant = I.InstantRunner(WindowsSystem(self.device, self.arranger), self.arranger, self.memory,
                                        self.reminder_store, calendar=self.calendar,
                                        confirm=lambda q: self.gate.confirm(q) == G.ALLOW)
@@ -611,6 +712,9 @@ class AgentApp(wx.App):
         self.reminder_service.start()
         if self.settings.auto_update:
             wx.CallLater(4000, self.check_updates)
+            self.update_timer = wx.Timer()
+            self.update_timer.Bind(wx.EVT_TIMER, lambda e: self.check_updates())
+            self.update_timer.Start(6 * 3600 * 1000)
         return True
 
     def _welcome(self):
@@ -650,6 +754,9 @@ class AgentApp(wx.App):
     def _finished(self, summary, ok):
         if summary:
             self.speaker.say(summary)
+        if self.last_spoken:
+            self.last_spoken = False
+            self.voice.follow_up()
         self.frame.set_running(False)
         self.frame.hide_wait()
         self.pill.Hide()
@@ -657,6 +764,7 @@ class AgentApp(wx.App):
 
     # --- user actions
     def submit(self, text: str, spoken: bool = False):
+        self.last_spoken = spoken
         if spoken:
             self.frame.add("system", "🎙 " + text)
         if self.gate.waiting == "ask":
@@ -701,6 +809,9 @@ class AgentApp(wx.App):
         self.frame.add("user", text)
         self.frame.add("agent", "⚡ " + reply)
         self.speaker.say(reply)
+        if self.last_spoken:
+            self.last_spoken = False
+            self.voice.follow_up()
 
     def _start_loop(self, text: str):
         self.frame.set_running(True)
@@ -746,6 +857,26 @@ class AgentApp(wx.App):
         W.force_foreground(self.frame.GetHandle())
         W.exclude_from_capture(self.frame.GetHandle())
         self.frame.input.SetFocus()
+        if self.mcp.path.exists():
+            self.start_mcp()
+
+    def start_mcp(self, done=lambda: None):
+        def work():
+            try:
+                self.mcp.start()
+            except Exception as ex:  # never let a bad server take the app down
+                wx.CallAfter(self.frame.add, "error", f"MCP: {ex}")
+            done()
+        threading.Thread(target=work, name="mcp", daemon=True).start()
+
+    def mcp_summary(self) -> str:
+        if not self.mcp.path.exists():
+            return "No MCP servers yet. Click Open mcp.json to add one."
+        if not self.mcp.started:
+            return "MCP servers: starting…"
+        lines = [f"{n}: " + (f"{len(s.tools)} tools ✓" if s.session else f"error: {s.error[:80]}")
+                 for n, s in self.mcp.servers.items()]
+        return "MCP servers:\n" + ("\n".join(lines) or "(none enabled)")
 
     def apply_on_top(self):
         st = self.frame.GetWindowStyle()
@@ -758,6 +889,10 @@ class AgentApp(wx.App):
         self.reminder_service.stop()
         self.voice.shutdown()
         self.watcher.close()
+        try:
+            self.mcp.stop()
+        except Exception:
+            pass
         for hk in (HK_SHOW, HK_STOP, HK_TALK):
             self.frame.UnregisterHotKey(hk)
         self.pill.Destroy()
@@ -765,6 +900,8 @@ class AgentApp(wx.App):
 
     # --- updates
     def check_updates(self, manual: bool = False):
+        """Checks the releases repo; installs by itself when the agent is idle. A version that needs new
+        libraries downloads the whole portable folder (about 50 MB) and swaps it after a restart."""
         def work():
             try:
                 info = updater.check(self.settings.update_url)
@@ -776,19 +913,35 @@ class AgentApp(wx.App):
                 if manual:
                     wx.CallAfter(self.frame.add, "system", f"You have the latest version ({VERSION}).")
                 return
-            if not updater.can_self_update() or updater.missing_requirements(info):
-                wx.CallAfter(self.frame.add, "system", f"Version {info.get('version')} is out. It needs the new full "
-                             "download (portable zip) from the GitHub page; the in-app update can't add its libraries.")
-                return
-            if self.loop.running:
-                return
+            if self.loop.running or self.voice.listening.is_set():
+                return  # try again at the next check
+            v = str(info.get("version"))
             try:
+                if updater.needs_full(info):
+                    if not updater.can_full_update():
+                        wx.CallAfter(self.frame.add, "system", f"Version {v} is out; download the portable zip once from the releases page.")
+                        return
+                    wx.CallAfter(self.frame.add, "system", f"Version {v} download ho raha hai (~50 MB, background mein)…")
+                    script = updater.prepare_full(info)
+                    wx.CallAfter(self._restart_full, v, str(script))
+                    return
+                if not updater.can_self_update():
+                    return
                 v = updater.apply(info)
             except Exception as ex:
                 wx.CallAfter(self.frame.add, "error", f"Update failed: {ex}")
                 return
             wx.CallAfter(self._restart, v)
         threading.Thread(target=work, daemon=True).start()
+
+    def _restart_full(self, v: str, script: str):
+        if self.loop.running:
+            return
+        self.frame.add("system", f"Version {v} ready. Restart ho raha hoon (settings aur key same rahenge)…")
+        # cwd outside the app folder, or Windows won't let the script move it
+        subprocess.Popen(["cmd.exe", "/c", script], cwd=os.path.dirname(script),
+                         creationflags=0x08000000 | 0x00000008)  # no window, detached
+        wx.CallLater(500, self.quit)
 
     def _restart(self, v: str):
         self.frame.add("system", f"Updated to {v}. Restarting…")

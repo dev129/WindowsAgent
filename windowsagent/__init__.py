@@ -1,2 +1,2 @@
 """WindowsAgent: a Hinglish voice + Pilot assistant that operates your Windows laptop (Gemini brain)."""
-VERSION = "0.3.0"
+VERSION = "0.4.0"

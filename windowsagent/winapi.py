@@ -495,8 +495,75 @@ def battery() -> tuple[int, bool] | None:
     return int(st.BatteryLifePercent), st.ACLineStatus == 1
 
 
+# ---------------------------------------------------------------- monitors, minimize/restore/close (0.4.0)
+
+MONITORENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT),
+                                     wintypes.LPARAM)
+_proto(user32.EnumDisplayMonitors, wintypes.BOOL, wintypes.HDC, ctypes.c_void_p, MONITORENUMPROC, wintypes.LPARAM)
+_proto(user32.PostMessageW, wintypes.BOOL, HWND, ctypes.c_uint, wintypes.WPARAM, wintypes.LPARAM)
+SW_MINIMIZE_ = 6
+WM_CLOSE = 0x0010
+
+
+def monitors() -> list[tuple[int, int, int, int]]:
+    """Work area (without taskbar) of every display, left to right."""
+    out: list[tuple[int, int, int, int]] = []
+
+    def cb(hmon, _hdc, _rc, _lp):
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            r = mi.rcWork
+            out.append((r.left, r.top, r.right, r.bottom))
+        return True
+
+    user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(cb), 0)
+    return sorted(out) or [virtual_screen()]
+
+
+def minimize_window(hwnd: int) -> bool:
+    user32.ShowWindow(hwnd, SW_MINIMIZE_)
+    return bool(user32.IsIconic(hwnd))
+
+
+def restore_window(hwnd: int) -> bool:
+    user32.ShowWindow(hwnd, SW_RESTORE)
+    return force_foreground(hwnd)
+
+
+_proto(user32.SetWindowLongW, ctypes.c_long, HWND, ctypes.c_int, ctypes.c_long)
+_proto(user32.SetLayeredWindowAttributes, wintypes.BOOL, HWND, wintypes.DWORD, ctypes.c_ubyte, wintypes.DWORD)
+WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_NOACTIVATE = 0x00080000, 0x00000020, 0x08000000
+LWA_COLORKEY = 0x1
+
+
+def make_click_through(hwnd: int, key_rgb: tuple[int, int, int]) -> bool:
+    """See-through (pixels of key_rgb are invisible), clicks go to the window below, never takes focus."""
+    ex = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+    r, g, b = key_rgb
+    return bool(user32.SetLayeredWindowAttributes(hwnd, r | (g << 8) | (b << 16), 0, LWA_COLORKEY))
+
+
+def close_window(hwnd: int) -> bool:
+    """Asks the window to close, like its X button (the app can still ask to save)."""
+    return bool(user32.PostMessageW(hwnd, WM_CLOSE, 0, 0))
+
+
 class LayoutBackend:
     """layouts.Backend on real windows."""
+
+    def monitors(self):
+        return monitors()
+
+    def minimize(self, hwnd: int) -> bool:
+        return minimize_window(hwnd)
+
+    def restore(self, hwnd: int) -> bool:
+        return restore_window(hwnd)
+
+    def close(self, hwnd: int) -> bool:
+        return close_window(hwnd)
 
     def windows(self) -> list[tuple[int, str, str]]:
         return [(h, title(h), process_name(pid_of(h))) for h in app_windows() if not is_own(h)]

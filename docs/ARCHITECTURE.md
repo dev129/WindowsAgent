@@ -198,3 +198,28 @@ Safety is unchanged and still in code: instant "open" refuses credential apps an
 reminders mask/refuse secrets, spoken and transcribed text pass `mask_secrets`, and every click/type the
 model asks for still goes through `safety.py` and Allow/Deny. Network: only
 generativelanguage.googleapis.com (plus the update URL).
+
+## 0.4.0 additions (spec: .kiro/specs/jarvis-upgrade, requirements 12-15)
+
+```
+voice.py      follow_up(): after a spoken reply, one more recording (8 s start timeout), STT prompt +
+              FOLLOW_UP_RULE -> "<none>" for chatter/TV/own echo. STT keeps the spoken language.
+overlay.py    resolve(items, screen) -> shapes in screen px (element_id or view x/y, secrets masked)
+              OverlayWindow: wx frame, WS_EX_LAYERED|TRANSPARENT|NOACTIVATE, colour key, excluded from
+              capture; cleared before any input tool, after 3 min, or "drawing hatao"
+layouts.py    window_action (minimize/restore/close/next_monitor), to_next_monitor (proportional rect),
+              open_grid (new browser windows -> tile 2x2), FRONT_WORDS = "ye window" etc.
+apps.py       default_browser_exe (registry UserChoice -> exe, Edge fallback), --new-window / -new-window
+agent.py      tools window_action (close needs Allow), open_sites_grid (banking hosts refused),
+              look_at_screen (one forced screenshot via observe(force_image)), draw_on_screen, clear_drawing,
+              mcp_* (non-read-only needs Allow, result framed as data); system block 2 = language rule
+              + speed rule + custom instructions
+mcp_client.py StdioSession (newline JSON-RPC, CREATE_NO_WINDOW) / HttpSession (streamable HTTP, JSON or SSE),
+              McpHub: %APPDATA%\WindowsAgent\mcp.json (Claude Desktop format), max 60 tools,
+              names mcp_<server>__<tool>, schemas cleaned for Gemini, results masked + cut at 8,000 chars
+updater.py    app-only update, or full portable update when latest.json "requires" libs are missing:
+              download (<=200 MB, github hosts only) -> sha256 -> zip name check -> unpack to <top>.new ->
+              swap .cmd (waits for the PID, move top->.old, .new->top, start; rollback on failure)
+safety.py     mask_secrets also hides API keys/tokens (Google AIza…, sk-…, ghp_…, xox…, AKIA…, JWT, Bearer)
+```
+Releases: public repo dev129/WindowsAgent-releases holds only the zips, latest.json and a README.

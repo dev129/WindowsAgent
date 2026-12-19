@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
@@ -33,6 +34,8 @@ SITES = {
     "wikipedia": "https://www.wikipedia.org", "amazon": "https://www.amazon.in", "flipkart": "https://www.flipkart.com",
     "google maps": "https://maps.google.com", "maps": "https://maps.google.com",
     "ai studio": "https://aistudio.google.com", "whatsapp web": "https://web.whatsapp.com",
+    "weather": "https://www.google.com/search?q=weather", "calendar": "https://calendar.google.com",
+    "google calendar": "https://calendar.google.com", "news": "https://news.google.com", "drive": "https://drive.google.com",
 }
 _DOMAIN = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$")
 
@@ -296,6 +299,89 @@ def _timer(m):
     hours = bool(re.search(r"ghant|hour", m.group(0)))
     return InstantAction("timer", {"minutes": n * 60 if hours else n}) if n > 0 else None
 
+_W = r"(?:(?:ye|yeh|is|iss|this|the|current) )?window"
+
+
+@rule(r"(?:drawing|drawings|nishaan|nishan|markings?) (?:hatao|hata do|mitao|mita do|clear karo|saaf karo)|clear (?:the )?drawings?|"
+      r"screen (?:saaf|clear) (?:karo|kar do)")
+def _clear_drawing(m):
+    return InstantAction("clear_drawing")
+_BIG = r"(?:bada|badha|bade|badi|badhao|bigger|larger)"
+_SMALL = r"(?:chhota|chota|chhoti|choti|smaller)"
+
+
+@rule(rf"(?:text|font|zoom|page|screen ka text|likhai) {_BIG}(?: karo| kar do)?|zoom in(?: karo)?|make (?:the )?text bigger")
+def _zoom_in(m):
+    return InstantAction("keys", {"combo": "ctrl+plus", "say": "Text bada kar diya.", "focus": True})
+
+
+@rule(rf"(?:text|font|zoom|page|likhai) {_SMALL}(?: karo| kar do)?|zoom out(?: karo)?|make (?:the )?text smaller")
+def _zoom_out(m):
+    return InstantAction("keys", {"combo": "ctrl+minus", "say": "Text chhota kar diya.", "focus": True})
+
+
+@rule(r"(?:zoom reset|reset zoom|text normal(?: karo| kar do)?|zoom normal(?: karo| kar do)?|normal size(?: karo)?)")
+def _zoom_reset(m):
+    return InstantAction("keys", {"combo": "ctrl+0", "say": "Zoom normal kar diya.", "focus": True})
+
+
+@rule(rf"(?:{_W} (?:ka|ki) )?(?:screenshot|ss)(?: (?:of )?{_W})(?: lo| le lo| leke kholo| lo aur kholo| save karo)?|"
+      rf"{_W} (?:ka|ki) (?:screenshot|ss)(?: lo| le lo| leke kholo| lo aur kholo| save karo)?")
+def _window_shot(m):
+    return InstantAction("window_shot")
+
+
+@rule(r"(.+?) (?:ko )?(?:grid mein|grid me|grid main|in a grid|in grid|alag alag windows? (?:mein|me)|"
+      r"alag windows? (?:mein|me)|separate windows? (?:mein|me)|in separate windows)(?: kholo| khol do| open karo| lagao| laga do)?|"
+      r"open (.+?) (?:in a grid|in grid|in separate windows)")
+def _grid(m):
+    raw = re.sub(r"^(?:open|kholo)\s+", "", (m.group(1) or m.group(2)).strip())
+    names = _names(raw)
+    if not 2 <= len(names) <= 4:
+        return None
+    urls = []
+    for n in names:
+        n = re.sub(r"^(?:google )?(weather|mausam)$", "weather", n)
+        if n in SITES:
+            urls.append(SITES[n])
+        elif _DOMAIN.match(n):
+            urls.append("https://" + n)
+        else:
+            return None
+    return InstantAction("grid", {"urls": urls})
+
+
+@rule(r"move (?:(.+?) )?to (?:the )?(?:other|next|second) (?:screen|monitor|display)|"
+      r"(?:(.+?) (?:ko )?)?(?:dusri|doosri|dusre|doosre|other|next|second|agli) (?:screen|monitor|display)"
+      r"(?: (?:pe|par|mein|me|on))?(?: (?:bhejo|bhej do|le jao|daalo|daal do|move karo|karo|shift karo))?")
+def _monitor(m):
+    name = (m.group(1) or m.group(2) or "").strip()
+    return InstantAction("window", {"action": "next_monitor", "name": name}) if not name or _app_ok(name) else None
+
+
+@rule(r"(?:(.+?) (?:ko )?)?(?:minimize|minimise|neeche kar do|chhupa do|hide)(?: karo| kar do)?|minimize (.+)")
+def _minimize(m):
+    name = (m.group(1) or m.group(2) or "").strip()
+    if name in ("sab", "all", "saari windows", "sab windows"):
+        return None
+    return InstantAction("window", {"action": "minimize", "name": name}) if not name or _app_ok(name) else None
+
+
+@rule(r"(?:(.+?) (?:ko |wali )?)?(?:window )?(?:wapas lao|wapas le aao|wapas kholo|restore(?: karo| kar do)?)|restore (.+)")
+def _restore(m):
+    name = (m.group(1) or m.group(2) or "").strip()
+    return InstantAction("window", {"action": "restore", "name": name}) if not name or _app_ok(name) else None
+
+
+@rule(rf"{_W} (?:band karo|band kar do|close karo|close kar do)|close (?:this |the )?window|"
+      r"(.+?) (?:ki |wali )?window (?:band karo|band kar do|close karo|close kar do)|(.+?) (?:band karo|band kar do|close karo|close kar do)")
+def _close(m):
+    name = (m.group(1) or m.group(2) or "").strip()
+    if name in ("tab", "ye tab", "volume", "awaaz", "wifi", "bluetooth", "laptop", "pc", "computer", "music", "gaana", "sound"):
+        return None
+    return InstantAction("window", {"action": "close", "name": name}) if not name or _app_ok(name) else None
+
+
 @rule(r"(?:open|start|launch)\s+(.+)|(.+?)\s+(?:kholo|khol do|kholiye|kholna|open karo|open kar do|open|chalu karo|"
       r"start karo|launch karo)")
 def _open(m):
@@ -353,14 +439,20 @@ class System(Protocol):
     def keys(self, combo: str, focus_target: bool) -> bool: ...
     def open_uri(self, uri: str) -> bool: ...
     def battery(self) -> tuple[int, bool] | None: ...  # (percent, charging)
+    def open_new_window(self, url: str) -> bool: ...  # the URL in a new browser window
+    def window_screenshot(self) -> str | None: ...  # saves the front window as a PNG, returns its path
+    def open_file(self, path: str) -> bool: ...
+    def clear_drawing(self) -> None: ...
 
 
 class InstantRunner:
     def __init__(self, system: System, arranger=None, memory=None, reminder_store=None,
                  now: Callable[[], dt.datetime] = dt.datetime.now, calendar=None,
-                 confirm: Callable[[str], bool] = lambda q: False):
+                 confirm: Callable[[str], bool] = lambda q: False,
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
         self.sys, self.arranger, self.memory, self.reminders, self.now = system, arranger, memory, reminder_store, now
         self.calendar, self.confirm = calendar, confirm
+        self.sleep, self.clock = sleep, clock
         self.last_scroll = ""
 
     def run(self, a: InstantAction) -> str | None:
@@ -438,6 +530,26 @@ class InstantRunner:
                     else "https://www.google.com/search?q=")
             self.sys.open_url(base + quote_plus(g["q"]))
             return f"{'YouTube' if g['site'] == 'youtube' else 'Google'} pe \"{g['q']}\" search kar diya."
+        if k == "window":
+            if self.arranger is None:
+                return None
+            return self.arranger.window_action(g["action"], g.get("name", ""))
+        if k == "grid":
+            if self.arranger is None:
+                return None
+            for u in g["urls"]:
+                if safety.is_hard_host(safety.host_of(u)):
+                    return f"{safety.host_of(u)} banking/payment site hai, use tum khud kholo."
+            return self.arranger.open_grid(self.sys.open_new_window, g["urls"], self.sleep, self.clock)
+        if k == "clear_drawing":
+            self.sys.clear_drawing()
+            return "Drawing hata di."
+        if k == "window_shot":
+            path = self.sys.window_screenshot()
+            if not path:
+                return "Is window ka screenshot nahi le paaya."
+            self.sys.open_file(path)
+            return f"Screenshot save karke khol diya: {path}"
         if k == "battery":
             b = self.sys.battery()
             if not b:

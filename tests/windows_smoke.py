@@ -53,6 +53,14 @@ def main():
         print("layout:", msg, (l, t_, r, b), "work:", (wl, wt, wr, wb))
         box["layout"] = abs(l - wl) <= 16 and abs((r - l) - (wr - wl) // 2) <= 24
         print("undo:", arr.undo())
+        # 0.4.0: minimize / restore / monitors
+        print("monitors:", W.monitors())
+        print("minimize:", arr.window_action("minimize", "notepad"))
+        time.sleep(0.5)
+        box["min"] = W.user32.IsIconic(h)
+        print("restore:", arr.window_action("restore", "notepad"))
+        time.sleep(0.5)
+        box["restored"] = not W.user32.IsIconic(h)
 
     t = threading.Thread(target=run)
     t.start()
@@ -61,7 +69,45 @@ def main():
     print("find_app(notepad):", box.get("apps"))
     assert box.get("ok"), "typed text not read back"
     assert box.get("layout"), "notepad was not placed on the left half"
+    assert box.get("min") and box.get("restored"), "minimize/restore did not work"
+    overlay_check()
+    grid_check()
     print("SMOKE OK")
+
+
+def overlay_check():
+    """The drawing window shows, and the mouse clicks through it to the window below."""
+    import wx
+    from windowsagent.overlay import OverlayWindow, Shape
+    app = wx.App(False)
+    ov = OverlayWindow()
+    ov.show([Shape("box", 300, 300, 420, 360, "Yahan", (230, 40, 40))])
+    for _ in range(20):
+        app.Yield()
+        time.sleep(0.05)
+    hwnd = ov.frame.GetHandle()
+    under = W.window_at(360, 330)
+    print("overlay shown:", ov.visible, "hwnd:", hwnd, "window under the box:", under)
+    assert ov.visible and under != hwnd, "overlay is not click-through"
+    ov.clear()
+    assert not ov.visible
+    ov.frame.Destroy()
+    app.Yield()
+
+
+def grid_check():
+    """Opens two sites in new browser windows and tiles them (not fatal: CI browsers can be odd)."""
+    from windowsagent import apps
+    from windowsagent.layouts import WindowArranger
+    try:
+        print("browser:", apps.default_browser_exe())
+        arr = WindowArranger(W.LayoutBackend())
+        msg = arr.open_grid(apps.open_new_window, ["https://example.com", "https://example.org"], time.sleep, time.monotonic, 25)
+        print("grid:", msg, [W.rect(h) for h in arr.last])
+    except Exception as e:  # noqa: BLE001
+        print("grid check skipped:", e)
+    finally:
+        subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
 
 
 if __name__ == "__main__":

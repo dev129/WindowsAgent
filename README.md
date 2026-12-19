@@ -1,4 +1,4 @@
-# WindowsAgent 0.3.0 ("Jarvis")
+# WindowsAgent 0.4.0 ("Jarvis")
 
 A Hinglish voice assistant **and** a Pilot that drives your Windows laptop, in one app.
 Say "Hey Jarvis" (or press Ctrl+Alt+J), talk, and it does the work: opens apps, reads the window through
@@ -23,6 +23,13 @@ Spec (cc-sdd): [.kiro/specs/jarvis-upgrade](.kiro/specs/jarvis-upgrade).
 | Google Calendar: read, create, move, delete (Allow first, clash warning, no guests) | your ask; OpenUltron only reads / opens a prefilled page | Calendar API, OAuth PKCE, scope calendar.events |
 | Skills: SKILL.md recipe files (built-in + your own) | OpenJarvis (agentskills.io format) | prompt text |
 | Safety gate: secret fields/bank/payment pages never sent, final actions need Allow | WindowsAgent | code, not prompt |
+| Follow-up listening (no wake word for 8 s), any language, ignores chatter | OpenAI Skydive demos | Gemini |
+| Draw on the screen (boxes, labels, arrows, checklist), click-through | Skydive demos | local (layered window) |
+| Look at the screen on demand (one screenshot of that window) | Skydive demos | Gemini vision |
+| Sites in a 2x2 browser-window grid, other display, minimize/restore/close, zoom, window screenshot | Skydive demos | local (Win32) |
+| Speed mode, custom instructions | Skydive demos | prompt + shorter waits |
+| MCP client: add any MCP server (stdio or HTTP) as tools, Allow for non-read-only tools | your ask | `mcp_client.py` |
+| Self-update incl. new libraries (full portable swap with rollback) | your ask | public releases repo |
 
 Credits: ideas (no code) from [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) (Apache-2.0),
 [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) (Apache-2.0) and

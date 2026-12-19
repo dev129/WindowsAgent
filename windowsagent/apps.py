@@ -110,3 +110,52 @@ def open_url(url: str) -> bool:
         return True
     except Exception:
         return False
+
+
+# ---------------------------------------------------------------- new browser windows (0.4.0)
+
+def exe_from_command(cmd: str) -> str:
+    """'"C:\\...\\chrome.exe" --single-argument %1' -> the exe path."""
+    cmd = (cmd or "").strip()
+    if cmd.startswith('"'):
+        return cmd[1:].split('"', 1)[0]
+    m = re.match(r"(.+?\.exe)\b", cmd, re.I)
+    return m.group(1) if m else ""
+
+
+def new_window_args(exe: str, url: str) -> list[str]:
+    name = re.split(r"[\\/]", exe)[-1].lower()
+    return [exe, "-new-window" if name.startswith("firefox") else "--new-window", url]
+
+
+def default_browser_exe() -> str:
+    """The default browser's exe from the registry, else Edge (always on Windows 10/11)."""
+    try:
+        import winreg
+        k = r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, k) as key:
+            prog = winreg.QueryValueEx(key, "ProgId")[0]
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, prog + r"\shell\open\command") as key:
+            exe = exe_from_command(winreg.QueryValueEx(key, "")[0])
+        if exe and os.path.exists(exe):
+            return exe
+    except OSError:
+        pass
+    for base in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", "")):
+        p = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+        if base and os.path.exists(p):
+            return p
+    return ""
+
+
+def open_new_window(url: str) -> bool:
+    if not re.match(r"^https?://", url, re.I):
+        return False
+    exe = default_browser_exe()
+    if not exe:
+        return open_url(url)
+    try:
+        subprocess.Popen(new_window_args(exe, url), creationflags=CREATE_NO_WINDOW)
+        return True
+    except OSError:
+        return open_url(url)

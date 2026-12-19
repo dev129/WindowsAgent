@@ -1,5 +1,11 @@
-"""One-click updates: reads latest.json from the GitHub repo, downloads the new app code,
-checks its SHA-256 and swaps it in. Only the app/ folder changes; the bundled Python stays.
+"""Automatic updates from the public releases repo (dev129/WindowsAgent-releases, zips only).
+
+Two kinds:
+- app update: only the app/windowsagent folder changes (small zip), swapped in place.
+- full update: when the new version needs new libraries (latest.json "requires"), the whole portable
+  folder (Python + libraries + app) is downloaded, checked by SHA-256, unpacked next to the current
+  one, and a small script swaps the folders after the app exits and starts the new one.
+Settings, API keys, memory and reminders live in %APPDATA%\\WindowsAgent, so they survive both.
 
 latest.json: {"version": "0.1.1", "app_zip": "https://.../WindowsAgent-app-0.1.1.zip",
               "sha256": "<hex>", "notes": "..."}"""
@@ -31,13 +37,13 @@ def _v(s: str) -> tuple:
     return tuple(out)
 
 
-def _get(url: str, limit: int = 50_000_000) -> bytes:
+def _get(url: str, limit: int = 50_000_000) -> bytes:  # noqa: D401
     from urllib.parse import urlsplit
     host = (urlsplit(url).hostname or "").lower()
     if urlsplit(url).scheme != "https" or host not in ALLOWED_HOSTS:
         raise ValueError(f"Refusing to download from {host or url}")
     req = urllib.request.Request(url, headers={"User-Agent": "WindowsAgent-updater"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=300) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
         raise ValueError("Download too large")
@@ -69,6 +75,71 @@ def missing_requirements(info: dict) -> list[str]:
         except (ImportError, ValueError):
             out.append(str(mod))
     return out
+
+
+def needs_full(info: dict) -> bool:
+    return bool(info.get("full")) or bool(missing_requirements(info))
+
+
+def portable_root() -> Path:
+    """The portable folder (…/WindowsAgent) that holds python/ and app/."""
+    return app_root().parent
+
+
+def can_full_update() -> bool:
+    top = portable_root()
+    return not getattr(sys, "frozen", False) and (top / "python").is_dir() and (top / "app" / "run.pyw").exists()
+
+
+def check_zip_names(names: list[str], top: str = "WindowsAgent/") -> None:
+    for n in names:
+        if n.startswith("/") or "\\" in n or ".." in Path(n).parts or not n.startswith(top):
+            raise ValueError("Unexpected file in update; not installed.")
+    if top + "app/run.pyw" not in names or not any(n.startswith(top + "python/") for n in names):
+        raise ValueError("Update file is incomplete; not installed.")
+
+
+def swap_script(pid: int, top: Path, stage: Path) -> str:
+    """Windows batch file: wait for this app to exit, swap folders, start the new version.
+    Rolls back if the new folder can't be moved in."""
+    old = top.with_name(top.name + ".old")
+    return "\r\n".join([
+        "@echo off",
+        "chcp 65001 >nul",  # the script is UTF-8, so folder names with non-English letters work
+        ":wait",
+        f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
+        f'if exist "{old}" rmdir /s /q "{old}"',
+        f'move "{top}" "{old}" >nul || goto fail',
+        f'move "{stage / "WindowsAgent"}" "{top}" >nul || (move "{old}" "{top}" >nul & goto fail)',
+        f'start "" "{top / "python" / "pythonw.exe"}" "{top / "app" / "run.pyw"}"',
+        f'rmdir /s /q "{old}"',
+        f'rmdir /s /q "{stage}"',
+        "exit /b 0",
+        ":fail",
+        f'start "" "{top / "python" / "pythonw.exe"}" "{top / "app" / "run.pyw"}"',
+        "exit /b 1",
+        "",
+    ])
+
+
+def prepare_full(info: dict) -> Path:
+    """Downloads and unpacks the full portable zip next to the current folder. Returns the swap
+    script's path; the caller runs it and exits."""
+    data = _get(str(info["portable_zip"]), limit=200_000_000)
+    want = str(info.get("portable_sha256", "")).lower()
+    if not want or hashlib.sha256(data).hexdigest() != want:
+        raise ValueError("Update file failed its checksum; not installed.")
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    check_zip_names(zf.namelist())
+    top = portable_root()
+    stage = top.with_name(top.name + ".new")
+    if stage.exists():
+        shutil.rmtree(stage, ignore_errors=True)
+    stage.mkdir(parents=True)
+    zf.extractall(stage)
+    script = Path(tempfile.gettempdir()) / "WindowsAgent-update.cmd"
+    script.write_text(swap_script(os.getpid(), top, stage), "utf-8")
+    return script
 
 
 def can_self_update() -> bool:

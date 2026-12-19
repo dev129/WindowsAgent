@@ -127,3 +127,27 @@ Studio, pasted by him into Settings). Everything that runs locally must be light
 ### Requirement 11: Target hardware and more instant commands
 1. The agent shall stay light on an i5-6300U with 8 GB RAM: no local models, no web HUD, slow idle polling.
 2. Instant commands shall also cover calendar read/create, Google/YouTube search, browser keys (new tab, close/reopen tab, refresh, back), screenshot, show desktop, Task Manager, Windows Settings pages, battery and timers.
+
+### Requirement 12: Features from the two Skydive demo videos (added 19 Dec, his ask: "videos ka properly analyse karo … features nikalo isse ham apni app mein integrate karein")
+1. After a spoken reply the agent shall listen once more for a set time (default 8 s, 0 = off) without the wake word.
+2. In that follow-up window the agent shall ignore speech not meant for it (people talking, TV, its own voice).
+3. Speech in any language shall be transcribed in that language; with reply language "auto" the agent answers in it.
+4. The agent shall draw boxes, labels, arrows, circles, ticks and notes over the screen in a click-through, capture-excluded window, and remove them before it acts, after 3 minutes, or on request.
+5. On request the agent shall send one screenshot of the target window (never a sensitive one) to the model.
+6. The agent shall open 2-4 sites in their own browser windows and tile them; move a window to the next display; minimize, restore and close a window (close by the AI needs Allow); zoom text; save and open a window screenshot.
+7. Settings shall offer speed mode (fast/default) and custom instructions that are added to every task.
+8. Not built, with reason told to him: webcam games (~40 MB library, not productivity), image generation (no free tier: paid, about $0.0336 per image), live video/game play at hundreds of actions per minute (free tier + 1-3 s per step).
+
+### Requirement 13: Automatic updates without reinstalling (his ask: "baar baar naya wala install nahi karna pade")
+1. The app shall check a public releases-only repo at start and every 6 hours and install when the agent is idle.
+2. When the new version needs libraries this install lacks, the app shall download the full portable zip, verify its SHA-256 and zip contents, unpack beside the current folder, swap after exit and restart, and roll back to the old folder if the swap fails.
+3. The releases repo shall hold only zips, latest.json and a README: no source code, no keys.
+
+### Requirement 14: MCP client (his ask: "why don't we use MCP")
+1. The user shall add MCP servers in %APPDATA%\WindowsAgent\mcp.json (Claude Desktop format), stdio or HTTP.
+2. The agent shall offer the servers' tools to the model (max 60), and ask for Allow before every call to a tool the server does not mark read-only.
+3. Tool results shall be masked for secrets, cut to 8,000 characters and framed as data, not instructions.
+4. A server that fails to start shall be reported and shall not stop the others or the app.
+
+### Requirement 15: Secrets in tool output
+1. Text from MCP results, screen text and memory shall have API-key and token shapes masked.

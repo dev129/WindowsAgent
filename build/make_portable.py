@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from windowsagent import VERSION  # noqa: E402
 
-REPO_RAW = "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist"
+REPO_RAW = "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main"  # public, zips only
 PACKAGES = ["anthropic", "anyio", "annotated_types", "docstring_parser", "h11", "httpcore2", "httpx2", "idna",
             "jiter", "opentelemetry_api", "pydantic", "pydantic_core", "sniffio", "truststore",
             "typing_extensions", "typing_inspection", "comtypes", "mss", "pillow", "wxpython",

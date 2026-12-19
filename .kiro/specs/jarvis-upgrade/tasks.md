@@ -37,4 +37,21 @@
   - _Requirements: 10.1-10.5_
 - [x] 12. More instant commands + idle polling + measurement
   - _Requirements: 11.1, 11.2_
-- [ ] 10. Verify on Windows (GitHub Actions) after push, and live voice/Gemini on Devansh's laptop
+- [x] 10. Verify on Windows (GitHub Actions) after push: CI 50513199009 passed. Live voice/Gemini/Google on his laptop still open
+
+## 0.4.0
+- [x] 13. Voice: follow-up listening, chatter rule, any language, reply language "auto"
+  - _Requirements: 12.1-12.3_
+- [x] 14. overlay.py (resolve + click-through window), tools draw_on_screen / clear_drawing, instant "drawing hatao"
+  - _Requirements: 12.4_
+- [x] 15. look_at_screen (observe force_image), window_action, open_sites_grid, monitors, zoom/window-screenshot instant commands
+  - _Requirements: 12.5, 12.6_
+- [x] 16. Speed mode + custom instructions in Settings and the system prompt
+  - _Requirements: 12.7_
+- [x] 17. updater full update (prepare_full, swap_script, check_zip_names), GUI 6-hour check, releases URL, tests incl. real swap on Windows CI
+  - _Requirements: 13.1-13.3_
+- [x] 18. mcp_client.py (stdio + HTTP, hub, template), agent mcp_* tools with Allow, Settings MCP tab, tests with a real stdio server; checked against @modelcontextprotocol/server-filesystem
+  - _Requirements: 14.1-14.4_
+- [x] 19. API-key masking in safety.mask_secrets
+  - _Requirements: 15.1_
+- [ ] 20. Push, Windows CI, publish 0.4.0 zips to the releases repo (needs the repo public for downloads)

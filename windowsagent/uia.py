@@ -275,6 +275,9 @@ class WindowsDevice:
     def open_url(self, url: str) -> bool:
         return _apps.open_url(url)
 
+    def open_new_window(self, url: str) -> bool:
+        return _apps.open_new_window(url)
+
     def list_windows(self) -> list[tuple[int, str, str]]:
         out = []
         for h in W.app_windows():

@@ -31,10 +31,15 @@ FRAME_MS = 30
 WAKE_SCRIPT = Path(__file__).resolve().parent / "wake.ps1"
 
 STT_PROMPT = (
-    "Transcribe this voice command exactly as spoken. The speaker is Indian and mixes Hindi and English "
-    "(Hinglish). Write Hindi words in Roman letters (for example 'Chrome kholo aur YouTube pe lofi chalao'), "
-    "English words in English. Output only the transcript on one line, with no quotes and no explanation. "
-    "If there is no clear speech, output exactly: <none>")
+    "Transcribe this voice command exactly as spoken, in the language the speaker used. The speaker is Indian "
+    "and often mixes Hindi and English (Hinglish): write Hindi words in Roman letters (for example 'Chrome kholo "
+    "aur YouTube pe lofi chalao') and English words in English. Any other language (Kannada, Tamil, Marathi, "
+    "Spanish, ...) stays in that language and its own script. Output only the transcript on one line, with no "
+    "quotes and no explanation. If there is no clear speech, output exactly: <none>")
+FOLLOW_UP_RULE = (
+    " This clip was recorded without a wake word, right after the assistant finished speaking. If the speech is "
+    "not a command or question for the assistant (people talking to each other, TV or video audio, a phone "
+    "call, or the assistant's own voice), output exactly: <none>")
 
 
 # ---------------------------------------------------------------------- audio helpers (pure)
@@ -146,10 +151,10 @@ class GeminiVoice:
     def _url(self, model: str) -> str:
         return f"{GEMINI_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
 
-    def stt_body(self, wav: bytes) -> dict:
+    def stt_body(self, wav: bytes, follow_up: bool = False) -> dict:
         body = {
             "contents": [{"role": "user", "parts": [
-                {"text": STT_PROMPT},
+                {"text": STT_PROMPT + (FOLLOW_UP_RULE if follow_up else "")},
                 {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}],
             "generationConfig": {"temperature": 0, "maxOutputTokens": 256},
         }
@@ -157,12 +162,12 @@ class GeminiVoice:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
         return body
 
-    def transcribe(self, wav: bytes) -> str:
+    def transcribe(self, wav: bytes, follow_up: bool = False) -> str:
         key = self.key()
         if not key:
             raise VoiceError("Voice ke liye Settings mein Gemini API key daalo.")
         for _ in range(2):
-            code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav))
+            code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav, follow_up))
             if code == 400 and not self.no_thinking and "thinking" in text.lower():
                 self.no_thinking = True
                 continue
@@ -260,6 +265,9 @@ class Speaker:
         t = speakable(text)
         if t and self.enabled():
             self._q.put(t)
+
+    def idle(self) -> bool:
+        return self._q.empty() and not self.speaking.is_set()
 
     def stop(self) -> None:
         while not self._q.empty():
@@ -476,27 +484,45 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
         self.speaker.stop()
         threading.Thread(target=self._listen, name="listen", daemon=True).start()
 
-    def _listen(self) -> None:
+    def follow_up(self) -> None:
+        """After a spoken reply: listen once more for a few seconds, no wake word needed."""
+        if not self.settings.follow_up_s or self.listening.is_set():
+            return
+        threading.Thread(target=self._follow_up, name="follow-up", daemon=True).start()
+
+    def _follow_up(self) -> None:
+        import time as _t
+        _t.sleep(0.4)
+        for _ in range(600):  # wait until the reply has been spoken (max 60 s)
+            if not self.speaker.speaking.is_set() and self.speaker.idle():
+                break
+            _t.sleep(0.1)
+        _t.sleep(0.3)  # let the speaker's echo die down
+        if self.busy() or self.listening.is_set():
+            return
+        self._listen(follow_up=True)
+
+    def _listen(self, follow_up: bool = False) -> None:
         self.listening.set()
         try:
             chime()
-            self.status("Sun raha hoon…")
+            self.status(f"Aur kuch? ({self.settings.follow_up_s} sec)" if follow_up else "Sun raha hoon…")
             try:
-                pcm = self.recorder.record()
+                pcm = self.recorder.record(start_timeout_s=float(self.settings.follow_up_s) if follow_up else 6.0)
             except Exception as e:
                 self.log("error", f"Mic nahi khula: {e}. Windows Settings > Privacy > Microphone mein desktop apps allow karo.")
                 return
             if not pcm:
-                self.status("Kuch suna nahi")
+                self.status("Theek hai" if follow_up else "Kuch suna nahi")
                 return
             self.status("Samajh raha hoon…")
             try:
-                text = self.gemini.transcribe(pcm16_to_wav(pcm))
+                text = self.gemini.transcribe(pcm16_to_wav(pcm), follow_up)
             except VoiceError as e:
                 self.log("error", str(e))
                 return
             if not text:
-                self.status("Samajh nahi aaya, phir se bolo")
+                self.status("Theek hai" if follow_up else "Samajh nahi aaya, phir se bolo")
                 return
             self.on_text(text)
         finally:

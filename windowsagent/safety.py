@@ -125,8 +125,16 @@ CODE_CONTEXT = re.compile(r"(otp|code|pin|verification|passcode|ओटीपी)
 SHORT_CODE = re.compile(r"\b\d{4,8}\b")
 
 
+# API keys and tokens with well-known shapes (Google, OpenAI/Anthropic, GitHub, Slack, AWS, JWT, Bearer).
+API_KEY_LIKE = re.compile(
+    r"(AIza[0-9A-Za-z_\-]{30,}|\bsk-[A-Za-z0-9_\-]{16,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"
+    r"|\bxox[abposr]-[A-Za-z0-9\-]{10,}|\bAKIA[0-9A-Z]{16}\b|\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]+"
+    r"|(?i:bearer)\s+[A-Za-z0-9._\-]{20,}|\bnvapi-[A-Za-z0-9_\-]{20,})")
+
+
 def mask_secrets(text: str) -> str:
-    t = CARD_LIKE.sub("[number hidden]", text or "")
+    t = API_KEY_LIKE.sub("[key hidden]", text or "")
+    t = CARD_LIKE.sub("[number hidden]", t)
     t = AADHAAR_LIKE.sub("[number hidden]", t)
     if CODE_CONTEXT.search(t):
         t = SHORT_CODE.sub("••••", t)
