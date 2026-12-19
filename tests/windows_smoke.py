@@ -104,6 +104,18 @@ def grid_check():
         arr = WindowArranger(W.LayoutBackend())
         msg = arr.open_grid(apps.open_new_window, ["https://example.com", "https://example.org"], time.sleep, time.monotonic, 25)
         print("grid:", msg, [W.rect(h) for h in arr.last])
+        if not arr.last:  # diagnostics: is Edge running, and which windows exist (visible or not)?
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq msedge.exe"], capture_output=True, text=True).stdout
+            print("msedge processes:", out.count("msedge.exe"))
+            seen = []
+
+            def cb(h, _):
+                hv = W.hwnd_int(h)
+                if W.process_name(W.pid_of(hv)).lower() == "msedge.exe" and W.title(hv).strip():
+                    seen.append((W.title(hv)[:60], bool(W.user32.IsWindowVisible(hv)), W.is_cloaked(hv), W.rect(hv)))
+                return True
+            W.user32.EnumWindows(W.WNDENUMPROC(cb), 0)
+            print("edge windows:", seen[:8])
     except Exception as e:  # noqa: BLE001
         print("grid check skipped:", e)
     finally:
