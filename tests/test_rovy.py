@@ -15,7 +15,7 @@ def test_app_dir_copies_old_folder(tmp_path, monkeypatch):
     old = tmp_path / "WindowsAgent"
     (old / "skills" / "x").mkdir(parents=True)
     (old / "settings.json").write_text('{"provider": "gemini", "schema": 5, "wake_phrases": "hey jarvis, ok jarvis"}')
-    (old / "keys.json").write_text('{"gemini": "plain:QUl6YVNlY3JldA=="}')
+    C.Settings(old).set_api_key("gemini", "AIzaSecret")  # DPAPI on Windows, plain on Linux
     (old / "skills" / "x" / "SKILL.md").write_text("hi")
     d = C.app_dir()
     assert d == tmp_path / "Rovy"
