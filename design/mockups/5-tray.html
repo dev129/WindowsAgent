@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.tray { position:absolute; right:110px; bottom:6px; display:flex; gap:10px; align-items:center; height:32px; }
+.tray i { width:16px; height:16px; border-radius:4px; background:rgba(255,255,255,.35); display:block; }
+.tray .rovy { width:22px; height:22px; border-radius:50%; background:radial-gradient(circle at 35% 30%, #a5d8ff, #5c7cfa 45%, #7048e8 80%); box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 0 12px rgba(92,124,250,.9); position:relative; }
+.tray .rovy svg { position:absolute; inset:5px; }
+.menu { position:absolute; right:70px; bottom:56px; width:300px; border-radius:18px; padding:8px; }
+.mh { display:flex; gap:10px; align-items:center; padding:8px 10px 10px; border-bottom:1px solid rgba(255,255,255,.1); margin-bottom:6px; }
+.mh .orb { width:32px; height:32px; } .mh .orb svg { inset:8px; }
+.mh b { display:block; font-size:14px; } .mh span { font-size:11.5px; }
+.it { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; font-size:13.5px; }
+.it .ic { width:18px; text-align:center; opacity:.85; } .it .r { margin-left:auto; }
+.it.hl { background:rgba(255,255,255,.12); }
+.sep { height:1px; background:rgba(255,255,255,.1); margin:6px 4px; }
+.upd { margin:4px 2px; padding:9px 10px; border-radius:12px; background:rgba(81,207,102,.14); border:1px solid rgba(140,233,154,.3); font-size:12.5px; }
+.sw { width:34px; height:20px; border-radius:10px; background:rgba(255,255,255,.2); position:relative; } .sw::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; }
+.toast { position:absolute; right:390px; bottom:60px; width:330px; border-radius:16px; padding:12px 14px; display:flex; gap:12px; }
+.toast .orb { width:30px; height:30px; } .toast .orb svg { inset:7px; }
+.toast b { font-size:13.5px; display:block; margin-bottom:2px; } .toast span { font-size:12.5px; }
+</style></head><body>
+<!--DESKTOP-->
+<div class="tray"><i></i><i></i><div class="rovy"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><i></i></div>
+<div class="toast glass"><div class="orb"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><div><b>Rovy background mein chal raha hai</b><span class="muted">Window band ki, par main sun raha hoon. Tray icon se kholo ya "Hey Rovy" bolo.</span></div></div>
+<div class="menu glass">
+  <div class="mh"><div class="orb live"><svg viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></svg></div><div><b>Rovy</b><span class="muted">Background mein ready · Ctrl + Space</span></div></div>
+  <div class="it hl"><span class="ic">▣</span>Rovy kholo</div>
+  <div class="it"><span class="ic">🎙</span>Abhi baat karo<span class="r kbd">Ctrl+Space</span></div>
+  <div class="it"><span class="ic">⏸</span>Wake word roko</div>
+  <div class="it"><span class="ic">⚙</span>Settings</div>
+  <div class="sep"></div>
+  <div class="upd">✓ Update ho gaya: Rovy 0.6.0 se 0.6.1</div>
+  <div class="it"><span class="ic">⟳</span>Update check karo</div>
+  <div class="it"><span class="ic">⏻</span>Windows ke saath start karo<span class="r sw"></span></div>
+  <div class="sep"></div>
+  <div class="it" style="color:#ffa8a8"><span class="ic">✕</span>Rovy band karo (Quit)</div>
+</div>
+<div class="tag">Mockup 5/5 · Tray + background</div>
+</body></html>
