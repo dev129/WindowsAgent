@@ -1,7 +1,7 @@
 name: windows
 on:
   push:
-    paths-ignore: ["design/**", "tests/ui_probe.py", ".github/workflows/design.yml"]
+    paths-ignore: ["design/**", "tests/ui_probe.py", "tests/ui_probe2.py", ".github/workflows/design.yml"]
   workflow_dispatch:
 jobs:
   test:
