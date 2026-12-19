@@ -156,7 +156,7 @@ LOGIN_WORDS = re.compile(
 def classify(screen: "Screen", extra_hard_sites: Iterable[str] = ()) -> Verdict:
     app = screen.app_label or screen.process or "this app"
     if screen.own_app:
-        return Verdict(HARD, "agent window", "WindowsAgent's own window")
+        return Verdict(HARD, "agent window", "Rovy's own window")
     if is_hard_process(screen.process) or HARD_TITLE_WORDS.search(screen.title or ""):
         return Verdict(HARD, "password/secure app", f"{app} is a password or credential window")
     if screen.url and is_hard_host(host_of(screen.url), extra_hard_sites):

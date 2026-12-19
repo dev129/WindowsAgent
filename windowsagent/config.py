@@ -1,4 +1,4 @@
-"""Settings in %APPDATA%\\WindowsAgent. API keys are encrypted with Windows DPAPI (your login)."""
+"""Settings in %APPDATA%\\Rovy (moved from %APPDATA%\\WindowsAgent in 0.6.0). API keys are encrypted with Windows DPAPI (your login)."""
 from __future__ import annotations
 
 import base64
@@ -20,11 +20,32 @@ VOICE_ENGINES = ("live", "classic")
 THEMES = ("auto", "light", "dark")
 
 
+UI_STYLES = ("glass", "solid")
+ACCENTS = {"indigo": ("#5c7cfa", "#4dabf7"), "teal": ("#12b886", "#3bc9db"), "pink": ("#e64980", "#f783ac"),
+           "orange": ("#f76707", "#ffa94d"), "gray": ("#868e96", "#adb5bd")}
+OLD_WAKE = "hey jarvis, ok jarvis"
+NEW_WAKE = "hey rovy, ok rovy"
+
+
 def app_dir() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
-    d = Path(base) / "WindowsAgent"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    """%APPDATA%\\Rovy. The first time, everything in the old %APPDATA%\\WindowsAgent folder (keys, settings,
+    memory, reminders, Calendar sign-in, skills, mcp.json) is copied over; the old folder stays as a backup.
+    If the copy fails, the old folder keeps being used so nothing is lost."""
+    base = Path(os.environ.get("APPDATA") or str(Path.home() / ".config"))
+    new, old = base / "Rovy", base / "WindowsAgent"
+    if not new.exists() and old.is_dir():
+        import shutil
+        tmp = base / "Rovy.moving"
+        try:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+            shutil.copytree(old, tmp)
+            (tmp / "migrated_from_windowsagent.txt").write_text("Copied from %APPDATA%\\WindowsAgent by Rovy 0.6.0\n", "utf-8")
+            tmp.rename(new)
+        except OSError:
+            return old
+    new.mkdir(parents=True, exist_ok=True)
+    return new
 
 
 # ---------------------------------------------------------------- DPAPI (Windows) with a test fallback
@@ -165,11 +186,22 @@ class Settings:
     theme = property(lambda s: s._get("theme", "auto") if s._get("theme", "auto") in THEMES else "auto",
                      lambda s, v: s._set("theme", v if v in THEMES else "auto"))
 
+    # look + tray (0.6.0, Rovy)
+    ui_style = property(lambda s: s._get("ui_style", "glass") if s._get("ui_style", "glass") in UI_STYLES else "glass",
+                        lambda s, v: s._set("ui_style", v if v in UI_STYLES else "glass"))
+    glass_alpha = property(lambda s: max(20, min(95, int(s._get("glass_alpha", 60)))),
+                           lambda s, v: s._set("glass_alpha", max(20, min(95, int(v)))))
+    fast_on_battery = property(lambda s: bool(s._get("fast_on_battery", True)),
+                               lambda s, v: s._set("fast_on_battery", bool(v)))
+    accent = property(lambda s: s._get("accent", "indigo") if s._get("accent", "indigo") in ACCENTS else "indigo",
+                      lambda s, v: s._set("accent", v if v in ACCENTS else "indigo"))
+    tray_tips = property(lambda s: int(s._get("tray_tips", 0)), lambda s, v: s._set("tray_tips", int(v)))
+
     # voice / jarvis-upgrade (0.3.0)
     voice_on = property(lambda s: bool(s._get("voice_on", False)), lambda s, v: s._set("voice_on", bool(v)))
     voice_replies = property(lambda s: bool(s._get("voice_replies", True)), lambda s, v: s._set("voice_replies", bool(v)))
-    wake_phrases_text = property(lambda s: str(s._get("wake_phrases", "hey jarvis, ok jarvis")),
-                                 lambda s, v: s._set("wake_phrases", str(v).strip() or "hey jarvis, ok jarvis"))
+    wake_phrases_text = property(lambda s: str(s._get("wake_phrases", NEW_WAKE)),
+                                 lambda s, v: s._set("wake_phrases", str(v).strip() or NEW_WAKE))
     voice_model = property(lambda s: str(s._get("voice_model", "gemini-helium")).strip() or "gemini-helium",
                            lambda s, v: s._set("voice_model", str(v).strip() or "gemini-helium"))
     tts_model = property(lambda s: str(s._get("tts_model", "gemini-3.8-flash-lite-tts")).strip() or "gemini-3.8-flash-lite-tts",
@@ -196,11 +228,11 @@ class Settings:
             x = " ".join(x.lower().split())
             if x and x not in out:
                 out.append(x)
-        return out or ["hey jarvis"]
+        return out or ["hey rovy"]
 
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
-        changed = int(self._d.get("schema", 1)) < 5
+        changed = int(self._d.get("schema", 1)) < 6
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
@@ -213,6 +245,10 @@ class Settings:
             if self._d.get("update_url") in OLD_UPDATE_URLS:
                 self._d.pop("update_url", None)  # use the default list
             self._d["schema"] = 5
+        if int(self._d.get("schema", 1)) < 6:  # 0.6.0: the app is called Rovy now
+            if " ".join(str(self._d.get("wake_phrases", OLD_WAKE)).split()) == OLD_WAKE:
+                self._d["wake_phrases"] = NEW_WAKE
+            self._d["schema"] = 6
         if changed:
             try:
                 self._save()

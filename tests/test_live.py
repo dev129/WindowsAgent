@@ -405,7 +405,7 @@ def test_ensure_start_menu(tmp_path, monkeypatch):
 
     def run(args, **kw):
         ran.append(args)
-        lnk = shortcuts.start_menu_dir() / "WindowsAgent.lnk"
+        lnk = shortcuts.start_menu_dir() / "Rovy.lnk"
         lnk.write_text("x")
         return type("R", (), {"returncode": 0})()
     cmd = ["C:/py/pythonw.exe", "C:/app/run.pyw"]

@@ -1,7 +1,7 @@
 """Builds the portable Windows zip on any OS (no Windows needed):
 
-  WindowsAgent/
-    Start WindowsAgent.cmd      double-click to run
+  Rovy/
+    Start Rovy.cmd              double-click to run
     python/                     embedded CPython 3.13 (NuGet "python" package) + libraries
     app/run.pyw, app/windowsagent/
     README.txt
@@ -37,17 +37,18 @@ MSVC_DLLS = ["msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.d
 DROP = ["include", "libs", "Lib/test", "Lib/idlelib", "Lib/tkinter", "Lib/turtledemo", "Lib/ensurepip"]
 
 CMD = '@echo off\r\nstart "" "%~dp0python\\pythonw.exe" "%~dp0app\\run.pyw"\r\n'
-README = """WindowsAgent {v}
-=================
-1. Double-click "Start WindowsAgent.cmd".
+README = """Rovy {v}
+=========
+1. Double-click "Start Rovy.cmd".
    (If Windows SmartScreen says "Windows protected your PC": More info > Run anyway.)
 2. Click Settings, paste your Gemini API key (aistudio.google.com/apikey), OK.
-   For hands-free use: Settings > Voice & Jarvis > tick "Listen for the wake word".
-3. Type or say what you want done ("Hey Jarvis", or Ctrl+Alt+J, then speak).
+   For hands-free use: Settings > Voice > turn on "Wake word sunte raho".
+3. Type or say what you want done ("Hey Rovy", or Ctrl+Alt+J, then speak).
 
-Ctrl+Alt+Space  opens the chat from any app
+Ctrl+Alt+Space  opens Rovy from any app (closing the window keeps Rovy in the tray;
+                Quit is in the tray menu)
 Ctrl+Alt+J      talk now (Hinglish is fine)
-Ctrl+Alt+Q      stops the agent; so do Esc twice, moving the mouse, or "Hey Jarvis stop"
+Ctrl+Alt+Q      stops the agent; so do Esc twice, moving the mouse, or "Hey Rovy stop"
 Mouse to the top-left corner of the screen = emergency stop
 
 Logins, passwords, OTPs and payments are always yours. The agent stops,
@@ -71,8 +72,8 @@ def main() -> None:
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix="wa-build-"))
-    top = work / "WindowsAgent"
+    work = Path(tempfile.mkdtemp(prefix="rovy-build-"))
+    top = work / "Rovy"
     py = top / "python"
 
     # 1. Python
@@ -109,13 +110,13 @@ def main() -> None:
     shutil.copytree(ROOT / "windowsagent", app / "windowsagent",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy2(ROOT / "run.pyw", app / "run.pyw")
-    (top / "Start WindowsAgent.cmd").write_bytes(CMD.encode("ascii"))
+    (top / "Start Rovy.cmd").write_bytes(CMD.encode("ascii"))
     (top / "README.txt").write_text(README.format(v=VERSION).replace("\n", "\r\n"), "utf-8")
 
     # 5. Zips
-    full = out / f"WindowsAgent-{VERSION}-portable.zip"
-    _zip(top, full, prefix="WindowsAgent")
-    appzip = out / f"WindowsAgent-app-{VERSION}.zip"
+    full = out / f"Rovy-{VERSION}-portable.zip"
+    _zip(top, full, prefix="Rovy")
+    appzip = out / f"Rovy-app-{VERSION}.zip"
     _zip(app / "windowsagent", appzip, prefix="windowsagent")
     latest = {"version": VERSION, "requires": REQUIRES, "app_zip": f"{REPO_RAW}/{appzip.name}", "sha256": sha256(appzip),
               "portable_zip": f"{REPO_RAW}/{full.name}", "portable_sha256": sha256(full)}

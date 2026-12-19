@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Rovy</title>
+<link rel="stylesheet" href="rovy.css"></head>
+<body class="solid">
+<svg width="0" height="0" style="position:absolute"><symbol id="mic" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></symbol></svg>
+
+<!-- chat panel -->
+<div id="chat" class="view surface">
+  <div class="top" id="drag1">
+    <button class="orb" id="orb1" title="Bolo (Ctrl+Alt+J)"><svg><use href="#mic"/></svg></button>
+    <div class="name"><b>Rovy</b><span class="sub muted"><span class="dot" id="dot"></span><span id="state">Ready</span></span></div>
+    <button class="icon" id="gear" title="Settings">⚙</button>
+    <button class="icon" id="min" title="Chhupao (tray mein chalta rahega)">—</button>
+  </div>
+  <div id="msgs"></div>
+  <div class="wait" id="wait"><div class="q" id="wq"></div><div class="d muted" id="wd"></div><div class="row" id="wb"></div></div>
+  <div class="quick" id="quick">
+    <button data-cmd="aaj ka schedule">📅 Aaj ka schedule</button><button data-cmd="tile all windows">▦ Tile windows</button><button data-cmd="battery kitni hai">🔋 Battery</button>
+  </div>
+  <div class="inputbar">
+    <input id="inp" placeholder="Kuch bhi likho…" autocomplete="off">
+    <button class="orb" id="orb2" title="Bolo"><svg><use href="#mic"/></svg></button>
+    <button class="icon" id="send" title="Send">➤</button>
+    <button class="btn stop" id="stop" style="display:none">■ Stop</button>
+  </div>
+  <div class="hint">Ctrl+Alt+Space kholo · Ctrl+Alt+J bolo · Esc do baar roko</div>
+</div>
+
+<!-- floating pill (top center) -->
+<div id="pill" class="view surface">
+  <div class="ph" id="drag2">
+    <div class="orb" id="porb"><svg><use href="#mic"/></svg></div>
+    <div class="wave" id="wave"></div><div class="spin"></div>
+    <div class="t"><small id="ptitle">Rovy</small><div id="ptext"></div></div>
+    <span class="kbd">Esc Esc</span>
+    <button class="btn stop" id="pstop">■ Stop</button>
+  </div>
+  <div id="steps"></div>
+  <div class="pcard"><div class="q" id="pq"></div><div class="d muted" id="pd"></div><div class="row" id="pb"></div></div>
+</div>
+
+<!-- settings -->
+<div id="settings" class="view surface">
+  <div class="nav" id="nav"><h3>Rovy · Settings</h3></div>
+  <div class="body">
+    <div class="bhead" id="drag3"><h2 id="stitle">General</h2><button class="icon" id="sclose" title="Band karo">✕</button></div>
+    <div id="form"></div>
+    <div class="foot"><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="save">Save</button></div>
+  </div>
+</div>
+<div id="toast"></div>
+<script src="rovy.js"></script>
+</body></html>

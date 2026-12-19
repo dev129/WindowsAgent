@@ -1,4 +1,4 @@
-"""Start menu and desktop shortcuts, so Windows Search finds "WindowsAgent" (no admin needed:
+"""Start menu and desktop shortcuts, so Windows Search finds "Rovy" (no admin needed:
 the Start menu entry goes in your own %APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs)."""
 from __future__ import annotations
 
@@ -7,7 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAME = "WindowsAgent"
+NAME = "Rovy"
+OLD_NAMES = ("WindowsAgent",)
 ICON = Path(__file__).resolve().parent / "assets" / "icon.ico"
 DESCRIPTION = "Hinglish voice assistant that works your laptop"
 
@@ -46,9 +47,14 @@ def ensure_start_menu(cmd: list[str], settings, run=subprocess.run) -> str | Non
     key = "|".join(cmd)
     if lnk.exists() and settings._get("start_menu_target", "") == key:
         return None
+    for old in OLD_NAMES:  # 0.6.0 rename: drop the old entry so search shows one app
+        try:
+            (start_menu_dir() / f"{old}.lnk").unlink()
+        except OSError:
+            pass
     if make(lnk, cmd, run):
         settings._set("start_menu_target", key)
-        return "WindowsAgent ab Start menu aur Windows search mein hai (Win dabao, \"WindowsAgent\" likho)."
+        return "Rovy ab Start menu aur Windows search mein hai (Win dabao, \"Rovy\" likho)."
     return None
 
 

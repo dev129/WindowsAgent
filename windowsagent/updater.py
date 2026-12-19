@@ -42,7 +42,7 @@ def _get(url: str, limit: int = 50_000_000) -> bytes:  # noqa: D401
     host = (urlsplit(url).hostname or "").lower()
     if urlsplit(url).scheme != "https" or host not in ALLOWED_HOSTS:
         raise ValueError(f"Refusing to download from {host or url}")
-    req = urllib.request.Request(url, headers={"User-Agent": "WindowsAgent-updater"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Rovy-updater"})
     with urllib.request.urlopen(req, timeout=300) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
@@ -105,7 +105,18 @@ def can_full_update() -> bool:
     return not getattr(sys, "frozen", False) and (top / "python").is_dir() and (top / "app" / "run.pyw").exists()
 
 
-def check_zip_names(names: list[str], top: str = "WindowsAgent/") -> None:
+ZIP_TOPS = ("Rovy/", "WindowsAgent/")  # 0.6.0+ zips use Rovy/, older ones WindowsAgent/
+
+
+def zip_top(names: list[str]) -> str:
+    for t in ZIP_TOPS:
+        if names and names[0].startswith(t):
+            return t
+    raise ValueError("Unexpected file in update; not installed.")
+
+
+def check_zip_names(names: list[str], top: str | None = None) -> None:
+    top = top or zip_top(names)
     for n in names:
         if n.startswith("/") or "\\" in n or ".." in Path(n).parts or not n.startswith(top):
             raise ValueError("Unexpected file in update; not installed.")
@@ -113,7 +124,7 @@ def check_zip_names(names: list[str], top: str = "WindowsAgent/") -> None:
         raise ValueError("Update file is incomplete; not installed.")
 
 
-def swap_script(pid: int, top: Path, stage: Path) -> str:
+def swap_script(pid: int, top: Path, stage: Path, inner: str = "WindowsAgent") -> str:
     """Windows batch file: wait for this app to exit, swap folders, start the new version.
     Rolls back if the new folder can't be moved in."""
     old = top.with_name(top.name + ".old")
@@ -124,7 +135,7 @@ def swap_script(pid: int, top: Path, stage: Path) -> str:
         f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
         f'if exist "{old}" rmdir /s /q "{old}"',
         f'move "{top}" "{old}" >nul || goto fail',
-        f'move "{stage / "WindowsAgent"}" "{top}" >nul || (move "{old}" "{top}" >nul & goto fail)',
+        f'move "{stage / inner}" "{top}" >nul || (move "{old}" "{top}" >nul & goto fail)',
         f'start "" "{top / "python" / "pythonw.exe"}" "{top / "app" / "run.pyw"}"',
         f'rmdir /s /q "{old}"',
         f'rmdir /s /q "{stage}"',
@@ -144,15 +155,16 @@ def prepare_full(info: dict) -> Path:
     if not want or hashlib.sha256(data).hexdigest() != want:
         raise ValueError("Update file failed its checksum; not installed.")
     zf = zipfile.ZipFile(io.BytesIO(data))
-    check_zip_names(zf.namelist())
+    inner = zip_top(zf.namelist())
+    check_zip_names(zf.namelist(), inner)
     top = portable_root()
     stage = top.with_name(top.name + ".new")
     if stage.exists():
         shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
     zf.extractall(stage)
-    script = Path(tempfile.gettempdir()) / "WindowsAgent-update.cmd"
-    script.write_text(swap_script(os.getpid(), top, stage), "utf-8")
+    script = Path(tempfile.gettempdir()) / "Rovy-update.cmd"
+    script.write_text(swap_script(os.getpid(), top, stage, inner.rstrip("/")), "utf-8")
     return script
 
 
