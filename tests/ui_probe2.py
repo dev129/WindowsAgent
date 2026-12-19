@@ -51,8 +51,11 @@ except Exception as e:  # noqa: BLE001
 wv.Create(f, size=(640, 360))
 s = wx.BoxSizer(); s.Add(wv, 1, wx.EXPAND); f.SetSizer(s)
 msgs = []
-wv.Bind(H.EVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, lambda e: msgs.append(e.GetString()))
-wv.Bind(H.EVT_WEBVIEW_CREATED, lambda e: rep.__setitem__("bridge_added", wv.AddScriptMessageHandler("rovy")))
+EV_MSG = getattr(H, "EVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED", None) or wx.PyEventBinder(H.wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED)
+EV_CREATED = getattr(H, "EVT_WEBVIEW_CREATED", None) or wx.PyEventBinder(H.wxEVT_WEBVIEW_CREATED)
+rep["wx_events"] = [n for n in dir(H) if "EVT" in n]
+wv.Bind(EV_MSG, lambda e: msgs.append(e.GetString()))
+wv.Bind(EV_CREATED, lambda e: rep.__setitem__("bridge_added", wv.AddScriptMessageHandler("rovy")))
 f.Show()
 rep["accent"] = accent(f.GetHandle(), 3)
 
