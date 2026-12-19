@@ -20,6 +20,6 @@ InstallationMetadata:
 Installers:
 - Architecture: x64
   InstallerUrl: https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/Rovy-0.6.0-setup.exe
-  InstallerSha256: DC9DDA15A5C6B743D4D419DA8FD770DB5F699AFCE35FA2055C3BE1C431DCEF66
+  InstallerSha256: C0ADA434EDDD90AB60905EDADAD5948BD5ED0955B5E7D124B1CCA473F9279AEB
 ManifestType: installer
 ManifestVersion: 1.9.0
