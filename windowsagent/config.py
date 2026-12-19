@@ -16,6 +16,8 @@ NEEDS_KEY = {"gemini": True, "claude": True, "ollama": False}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 LANGUAGES = ("hinglish", "english", "hindi", "auto")
 SPEEDS = ("default", "fast")
+VOICE_ENGINES = ("live", "classic")
+THEMES = ("auto", "light", "dark")
 
 
 def app_dir() -> Path:
@@ -154,6 +156,14 @@ class Settings:
     auto_update = property(lambda s: bool(s._get("auto_update", True)), lambda s, v: s._set("auto_update", bool(v)))
     update_url = property(lambda s: str(s._get("update_url", DEFAULT_UPDATE_URL)),
                           lambda s, v: s._set("update_url", str(v).strip()))
+    update_urls = property(lambda s: [s._d["update_url"]] if s._d.get("update_url") else list(DEFAULT_UPDATE_URLS))
+    voice_engine = property(lambda s: s._get("voice_engine", "live") if s._get("voice_engine", "live") in VOICE_ENGINES else "live",
+                            lambda s, v: s._set("voice_engine", v if v in VOICE_ENGINES else "live"))
+    live_model = property(lambda s: str(s._get("live_model", "gemini-4-live")).strip() or "gemini-4-live",
+                          lambda s, v: s._set("live_model", str(v).strip() or "gemini-4-live"))
+    live_barge_in = property(lambda s: bool(s._get("live_barge_in", False)), lambda s, v: s._set("live_barge_in", bool(v)))
+    theme = property(lambda s: s._get("theme", "auto") if s._get("theme", "auto") in THEMES else "auto",
+                     lambda s, v: s._set("theme", v if v in THEMES else "auto"))
 
     # voice / jarvis-upgrade (0.3.0)
     voice_on = property(lambda s: bool(s._get("voice_on", False)), lambda s, v: s._set("voice_on", bool(v)))
@@ -190,7 +200,7 @@ class Settings:
 
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
-        changed = int(self._d.get("schema", 1)) < 4
+        changed = int(self._d.get("schema", 1)) < 5
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
@@ -199,6 +209,10 @@ class Settings:
             if self._d.get("update_url") in OLD_UPDATE_URLS:
                 self._d.pop("update_url", None)  # repo is private: updates come from the releases repo
             self._d["schema"] = 4
+        if int(self._d.get("schema", 1)) < 5:
+            if self._d.get("update_url") in OLD_UPDATE_URLS:
+                self._d.pop("update_url", None)  # use the default list
+            self._d["schema"] = 5
         if changed:
             try:
                 self._save()
@@ -210,5 +224,8 @@ class Settings:
         return [x.strip().lower() for x in self.extra_hard_sites_text.replace("\n", ",").split(",") if x.strip()]
 
 
-DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json"
-OLD_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json",)
+# Tried in order: the public source repo's dist/ (public since 19 Dec), then the releases repo (if made public).
+DEFAULT_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json",
+                       "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json")
+DEFAULT_UPDATE_URL = DEFAULT_UPDATE_URLS[0]
+OLD_UPDATE_URLS = DEFAULT_UPDATE_URLS

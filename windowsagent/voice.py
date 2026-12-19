@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -259,6 +260,7 @@ class Speaker:
         self.speaking = threading.Event()
         self._q: queue.Queue[str] = queue.Queue()
         self._gemini_failed = 0
+        self.timings_left = 3  # log the first few timings so live vs classic can be compared
         threading.Thread(target=self._run, name="speaker", daemon=True).start()
 
     def say(self, text: str) -> None:
@@ -295,7 +297,12 @@ class Speaker:
         """Returns which engine spoke: "gemini", "windows" or ""."""
         if self.gemini is not None and self._gemini_failed < 3:
             try:
-                self.play_wav(self.gemini.tts(t))
+                t0 = time.monotonic()
+                wav = self.gemini.tts(t)
+                if self.timings_left > 0:
+                    self.timings_left -= 1
+                    self.log(f"Purani voice: awaaz banne mein {time.monotonic() - t0:.1f} sec laga.")
+                self.play_wav(wav)
                 self._gemini_failed = 0
                 return "gemini"
             except Exception as e:
@@ -433,8 +440,12 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
 
     def __init__(self, settings, gemini: GeminiVoice, speaker: Speaker, on_text: Callable[[str], None],
                  on_stop: Callable[[], None], status: Callable[[str], None], log: Callable[[str, str], None],
-                 busy: Callable[[], bool]):
+                 busy: Callable[[], bool], make_live: Callable[[], object] | None = None):
         self.settings, self.gemini, self.speaker = settings, gemini, speaker
+        self.make_live = make_live  # returns a live.LiveSession, or None to use the classic voice
+        self.session = None
+        self._live_off_until = 0.0
+        self.timings_left = 3
         self.on_text, self.on_stop, self.status, self.log, self.busy = on_text, on_stop, status, log, busy
         self.recorder = Recorder()
         self.wake: WakeListener | None = None
@@ -472,6 +483,8 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
     def _heard(self, phrase: str) -> None:
         if phrase.endswith("stop"):
             self.speaker.stop()
+            if self.session is not None:
+                self.session.stop()
             self.on_stop()
             return
         if self.listening.is_set() or self.speaker.speaking.is_set() or self.busy():
@@ -502,7 +515,42 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
             return
         self._listen(follow_up=True)
 
+    def stop_live(self) -> None:
+        if self.session is not None:
+            self.session.stop()
+
+    def _listen_live(self) -> bool:
+        """Speech-to-speech session. False = it couldn't start, use the classic voice instead."""
+        import time as _t
+        from .live import LiveError
+        if self.make_live is None or _t.monotonic() < self._live_off_until:
+            return False
+        session = self.make_live()
+        if session is None:
+            return False
+        self.session = session
+        self.listening.set()
+        try:
+            self.status("Jud raha hoon…")
+            why = session.run()
+        except LiveError as e:
+            self._live_off_until = _t.monotonic() + 600  # try Live again in 10 minutes
+            self.log("error", f"Live voice nahi chala ({e}). 10 minute ke liye purani voice use kar raha hoon.")
+            return False
+        finally:
+            self.session = None
+            self.listening.clear()
+        if session.stats.first_audio_s:
+            secs = ", ".join(f"{x:.1f}" for x in session.stats.first_audio_s[:3])
+            self.log("system", f"Live voice: jawab {secs} sec mein shuru hua (bolna band karne ke baad).")
+        if why.startswith("server"):
+            self.log("error", f"Live voice band hua: {why}")
+        self.status("Theek hai")
+        return True
+
     def _listen(self, follow_up: bool = False) -> None:
+        if not follow_up and self._listen_live():
+            return
         self.listening.set()
         try:
             chime()
@@ -517,7 +565,11 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
                 return
             self.status("Samajh raha hoon…")
             try:
+                t0 = time.monotonic()
                 text = self.gemini.transcribe(pcm16_to_wav(pcm), follow_up)
+                if self.timings_left > 0:
+                    self.timings_left -= 1
+                    self.log("system", f"Purani voice: samajhne mein {time.monotonic() - t0:.1f} sec laga.")
             except VoiceError as e:
                 self.log("error", str(e))
                 return

@@ -58,6 +58,20 @@ def check(url: str) -> dict | None:
     return None
 
 
+def check_any(urls: list[str], get=None) -> dict | None:
+    """Tries each latest.json URL in order; the first one that answers decides. Raises the last error
+    if none answers (for example while a repo is private)."""
+    err: Exception | None = None
+    for u in urls:
+        try:
+            return check(u) if get is None else get(u)
+        except Exception as e:  # noqa: BLE001 - 404 / offline: try the next
+            err = e
+    if err is not None:
+        raise err
+    return None
+
+
 def app_root() -> Path:
     """Folder that holds the windowsagent package (…/WindowsAgent/app)."""
     return Path(__file__).resolve().parent.parent

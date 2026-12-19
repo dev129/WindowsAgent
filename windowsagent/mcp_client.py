@@ -33,7 +33,7 @@ from typing import Callable
 from . import safety
 
 PROTOCOL = "2025-06-18"
-CLIENT_INFO = {"name": "WindowsAgent", "version": "0.4.0"}
+CLIENT_INFO = {"name": "WindowsAgent", "version": "0.5.0"}
 MAX_RESULT = 8000
 MAX_TOOLS = 60  # keeps the request small for the model
 
@@ -305,6 +305,55 @@ TEMPLATE = {"mcpServers": {
     "files": {"command": "npx",
               "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\YOU\\Documents"],
               "disabled": True}}}
+
+
+MCP_PRESETS = {
+    "files": {"label": "Files (a folder you pick)", "needs_folder": True,
+              "entry": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem"]}},
+    "memory": {"label": "Memory (notes graph)",
+               "entry": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"]}},
+    "browser": {"label": "Browser (Playwright)",
+                "entry": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}},
+}
+
+
+def add_preset(path: Path, key: str, folder: str = "") -> str:
+    """Adds a preset server to mcp.json (keeps the others). Returns the server name it used."""
+    p = MCP_PRESETS[key]
+    try:
+        d = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        d = {}
+    if not isinstance(d, dict):
+        d = {}
+    servers = d.setdefault("mcpServers", {})
+    entry = json.loads(json.dumps(p["entry"]))
+    if p.get("needs_folder"):
+        if not folder:
+            raise ValueError("pick a folder")
+        entry["args"].append(folder)
+    if isinstance(servers.get(key), dict) and servers[key].get("disabled"):
+        del servers[key]  # the disabled example from the template
+    name, n = key, 2
+    while name in servers and servers[name] != entry:
+        name, n = f"{key}{n}", n + 1
+    servers[name] = entry
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, indent=2), "utf-8")
+    return name
+
+
+def node_version() -> str:
+    """'v22.11.0', or '' when Node.js isn't installed."""
+    exe = shutil.which("node")
+    if not exe:
+        return ""
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=10,
+                           creationflags=0x08000000 if sys.platform == "win32" else 0)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
 
 
 def write_template(path: Path) -> bool:

@@ -11,6 +11,14 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests
       - run: python tests/windows_smoke.py
+      - name: UI screenshots + Start menu shortcut
+        timeout-minutes: 5
+        run: python tests/ui_shots.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-screenshots
+          path: shots/
       - name: wake.ps1 parses
         shell: powershell
         run: |

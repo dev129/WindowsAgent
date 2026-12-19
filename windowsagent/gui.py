@@ -18,14 +18,14 @@ import wx
 from . import VERSION
 from . import gate as G
 from . import instant as I
-from . import updater, voice as V, winapi as W
+from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
 from .agent import AgentLoop
 from .gcal import CalendarClient, CalendarError, GoogleAuth, read_client_file
 from .config import DEFAULT_MODELS, EFFORTS, LANGUAGES, NEEDS_KEY, PROVIDERS, Settings, app_dir
 from .interrupt import InterruptWatcher
 from .layouts import WindowArranger
 from .llm import OllamaClient
-from .mcp_client import McpHub, write_template
+from .mcp_client import MCP_PRESETS, McpHub, add_preset, node_version, write_template
 from .overlay import OverlayWindow
 from .memory import MemoryStore
 from .reminders import ReminderService, ReminderStore
@@ -99,52 +99,106 @@ class StatusPill(wx.Frame):
 # ---------------------------------------------------------------------- chat window
 
 class ChatFrame(wx.Frame):
+    MAX_MESSAGES = 250
+    QUICK = (("Aaj ka schedule", "aaj ka schedule"), ("Tile windows", "tile all windows"),
+             ("Battery", "battery kitni hai"))
+
     def __init__(self, app: "AgentApp"):
+        import wx.html
         style = wx.DEFAULT_FRAME_STYLE | (wx.STAY_ON_TOP if app.settings.always_on_top else 0)
-        super().__init__(None, title=f"WindowsAgent {VERSION}", size=(430, 640), style=style)
+        super().__init__(None, title=f"WindowsAgent {VERSION}", size=(460, 680), style=style)
         self.app = app
-        p = wx.Panel(self)
-        self.log = wx.TextCtrl(p, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_RICH2 | wx.TE_AUTO_URL)
-        self.log.SetFont(wx.Font(10, wx.FONTFAMILY_DEFAULT, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL))
+        self.messages: list[tuple[str, str]] = []
+        self.state = "ready"
+        ico = Path(__file__).resolve().parent / "assets" / "icon.ico"
+        if ico.exists():
+            self.SetIcon(wx.Icon(str(ico), wx.BITMAP_TYPE_ICO))
+        self.SetMinSize((380, 480))
+        p = self.panel = wx.Panel(self)
+        ui = wx.Font(10, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_NORMAL, faceName="Segoe UI")
+        p.SetFont(ui)
+
+        # header: icon, name, status chip
+        self.header = wx.Panel(p)
+        png = Path(__file__).resolve().parent / "assets" / "icon.png"
+        self.logo = None
+        if png.exists():
+            img = wx.Image(str(png)).Scale(28, 28, wx.IMAGE_QUALITY_HIGH)
+            self.logo = wx.StaticBitmap(self.header, bitmap=wx.Bitmap(img))
+        self.title = wx.StaticText(self.header, label="WindowsAgent")
+        self.title.SetFont(wx.Font(12, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD, faceName="Segoe UI"))
+        self.subtitle = wx.StaticText(self.header, label=f"v{VERSION} · Gemini")
+        self.chip = wx.StaticText(self.header, label="  Ready  ", style=wx.ALIGN_CENTRE_HORIZONTAL)
+        self.chip.SetFont(wx.Font(9, wx.FONTFAMILY_SWISS, wx.FONTSTYLE_NORMAL, wx.FONTWEIGHT_BOLD, faceName="Segoe UI"))
+        self.btn_settings = wx.Button(self.header, label="⚙", size=(34, 30), style=wx.BORDER_NONE)
+        self.btn_settings.SetToolTip("Settings")
+        hs = wx.BoxSizer()
+        if self.logo:
+            hs.Add(self.logo, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        ts = wx.BoxSizer(wx.VERTICAL)
+        ts.Add(self.title, 0)
+        ts.Add(self.subtitle, 0)
+        hs.Add(ts, 0, wx.ALIGN_CENTER_VERTICAL)
+        hs.AddStretchSpacer()
+        hs.Add(self.chip, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        hs.Add(self.btn_settings, 0, wx.ALIGN_CENTER_VERTICAL)
+        hb = wx.BoxSizer()
+        hb.Add(hs, 1, wx.EXPAND | wx.ALL, 10)
+        self.header.SetSizer(hb)
+
+        # conversation
+        self.log = wx.html.HtmlWindow(p, style=wx.html.HW_SCROLLBAR_AUTO | wx.BORDER_NONE)
+        self.log.SetStandardFonts(10, "Segoe UI")
+        self.log.Bind(wx.html.EVT_HTML_LINK_CLICKED, self._on_link)
 
         # wait bar: shown while the agent waits for you
         self.wait_panel = wx.Panel(p)
-        self.wait_panel.SetBackgroundColour(wx.Colour(255, 243, 205))
         self.wait_text = wx.StaticText(self.wait_panel, label="")
         self.btn_continue = wx.Button(self.wait_panel, label="Continue (I'm done)")
         self.btn_safe = wx.Button(self.wait_panel, label="Screen is safe")
         self.btn_allow = wx.Button(self.wait_panel, label="Allow")
         self.btn_deny = wx.Button(self.wait_panel, label="Deny")
         ws = wx.BoxSizer(wx.VERTICAL)
-        ws.Add(self.wait_text, 0, wx.ALL | wx.EXPAND, 6)
+        ws.Add(self.wait_text, 0, wx.ALL | wx.EXPAND, 8)
         bs = wx.BoxSizer()
         for b in (self.btn_continue, self.btn_safe, self.btn_allow, self.btn_deny):
             bs.Add(b, 0, wx.RIGHT, 6)
-        ws.Add(bs, 0, wx.LEFT | wx.BOTTOM, 6)
+        ws.Add(bs, 0, wx.LEFT | wx.BOTTOM, 8)
         self.wait_panel.SetSizer(ws)
         self.wait_panel.Hide()
 
-        self.input = wx.TextCtrl(p, style=wx.TE_PROCESS_ENTER)
-        self.input.SetHint("Kya karna hai? e.g. open YouTube and play lofi")
-        self.btn_send = wx.Button(p, label="Send")
-        self.btn_mic = wx.Button(p, label="Mic", size=(48, -1))
-        self.btn_stop = wx.Button(p, label="Stop")
-        self.btn_settings = wx.Button(p, label="Settings")
-        self.btn_stop.Disable()
+        # quick actions
+        self.quick = []
+        qs = wx.BoxSizer()
+        for label, cmd in self.QUICK:
+            b = wx.Button(p, label=label, style=wx.BU_EXACTFIT)
+            b.Bind(wx.EVT_BUTTON, lambda e, c=cmd: self.app.submit(c))
+            self.quick.append(b)
+            qs.Add(b, 0, wx.RIGHT, 6)
 
+        # input row
+        self.input = wx.TextCtrl(p, style=wx.TE_PROCESS_ENTER, size=(-1, 34))
+        self.input.SetHint("Kya karna hai? Likho ya 🎙 dabao…")
+        self.btn_mic = wx.Button(p, label="🎙", size=(40, 34))
+        self.btn_mic.SetToolTip("Bolo (Ctrl+Alt+J)")
+        self.btn_send = wx.Button(p, label="➤", size=(40, 34))
+        self.btn_send.SetToolTip("Send")
+        self.btn_stop = wx.Button(p, label="■ Stop", size=(-1, 34))
+        self.btn_stop.Hide()
         row = wx.BoxSizer()
-        row.Add(self.input, 1, wx.EXPAND | wx.RIGHT, 4)
+        row.Add(self.input, 1, wx.EXPAND | wx.RIGHT, 6)
         row.Add(self.btn_mic, 0, wx.RIGHT, 4)
-        row.Add(self.btn_send, 0)
-        row2 = wx.BoxSizer()
-        row2.Add(self.btn_stop, 0, wx.RIGHT, 6)
-        row2.AddStretchSpacer()
-        row2.Add(self.btn_settings, 0)
+        row.Add(self.btn_send, 0, wx.RIGHT, 4)
+        row.Add(self.btn_stop, 0)
+        self.hint = wx.StaticText(p, label="Ctrl+Alt+Space = chat · Ctrl+Alt+J = bolo · Esc do baar = ruko")
+
         s = wx.BoxSizer(wx.VERTICAL)
-        s.Add(self.log, 1, wx.EXPAND | wx.ALL, 6)
-        s.Add(self.wait_panel, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 6)
-        s.Add(row, 0, wx.EXPAND | wx.ALL, 6)
-        s.Add(row2, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        s.Add(self.header, 0, wx.EXPAND)
+        s.Add(self.log, 1, wx.EXPAND)
+        s.Add(self.wait_panel, 0, wx.EXPAND | wx.ALL, 8)
+        s.Add(qs, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
+        s.Add(row, 0, wx.EXPAND | wx.ALL, 10)
+        s.Add(self.hint, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
         p.SetSizer(s)
 
         self.input.Bind(wx.EVT_TEXT_ENTER, self.on_send)
@@ -160,11 +214,55 @@ class ChatFrame(wx.Frame):
         self.Bind(wx.EVT_HOTKEY, lambda e: app.show_chat(from_hotkey=True), id=HK_SHOW)
         self.Bind(wx.EVT_HOTKEY, lambda e: app.stop("Stopped with Ctrl+Alt+Q"), id=HK_STOP)
         self.Bind(wx.EVT_HOTKEY, lambda e: app.voice.listen(), id=HK_TALK)
+        self.apply_theme()
+
+    # --- look
+    def apply_theme(self):
+        pal = self.pal = UT.palette(self.app.settings.theme, UT.system_prefers_dark())
+        c = lambda h: wx.Colour(h)  # noqa: E731
+        self.panel.SetBackgroundColour(c(pal["bg"]))
+        self.header.SetBackgroundColour(c(pal["panel"]))
+        for w in (self.title,):
+            w.SetForegroundColour(c(pal["text"]))
+        for w in (self.subtitle, self.hint):
+            w.SetForegroundColour(c(pal["muted"]))
+        self.btn_settings.SetBackgroundColour(c(pal["panel"]))
+        self.btn_settings.SetForegroundColour(c(pal["text"]))
+        self.input.SetBackgroundColour(c(pal["input_bg"]))
+        self.input.SetForegroundColour(c(pal["text"]))
+        self.wait_panel.SetBackgroundColour(c("#5A3A12" if pal["dark"] else "#FFF3CD"))
+        self.wait_text.SetForegroundColour(c(pal["text"]))
+        self.set_state(self.state)
+        self._render()
+        self.panel.Refresh()
+
+    def set_state(self, state: str, text: str = ""):
+        self.state = state
+        bg, label = UT.chip(state, getattr(self, "pal", UT.LIGHT))
+        self.chip.SetBackgroundColour(wx.Colour(bg))
+        self.chip.SetForegroundColour(wx.WHITE)
+        self.chip.SetLabel(f"  ● {text or label}  "[:40])
+        self.header.Layout()
+        self.btn_mic.SetLabel("■" if state in ("listening", "speaking") else "🎙")
+
+    def _render(self):
+        self.log.SetPage(UT.page_html(self.messages, self.pal))
+        self.log.Scroll(0, self.log.GetScrollRange(wx.VERTICAL))
+
+    def _on_link(self, e):
+        href = e.GetLinkInfo().GetHref()
+        if href.startswith(("https://", "http://")):
+            import webbrowser
+            webbrowser.open(href)
 
     def add(self, kind: str, text: str):
-        self.log.SetDefaultStyle(wx.TextAttr(COLORS.get(kind, wx.BLACK)))
-        self.log.AppendText(PREFIX.get(kind, "") + text.rstrip() + "\n")
-        self.log.ShowPosition(self.log.GetLastPosition())
+        self.messages.append((kind, text))
+        if len(self.messages) > self.MAX_MESSAGES:
+            self.messages = self.messages[-self.MAX_MESSAGES:]
+            self._render()
+            return
+        self.log.AppendToPage(UT.message_html(kind, text, self.pal))
+        self.log.Scroll(0, self.log.GetScrollRange(wx.VERTICAL))
 
     def show_wait(self, kind: str, message: str, soft: bool):
         for b in (self.btn_continue, self.btn_safe, self.btn_allow, self.btn_deny):
@@ -191,7 +289,10 @@ class ChatFrame(wx.Frame):
         self.wait_panel.GetParent().Layout()
 
     def set_running(self, running: bool):
-        self.btn_stop.Enable(running)
+        self.btn_stop.Show(running)
+        self.btn_send.Show(not running)
+        self.set_state("working" if running else "ready")
+        self.panel.Layout()
 
     def on_send(self, _e):
         text = self.input.GetValue().strip()
@@ -201,8 +302,13 @@ class ChatFrame(wx.Frame):
         self.app.submit(text)
 
     def on_mic(self, _e):
-        # Our own voice input (Gemini speech-to-text). Without a Gemini key, fall back to
+        # Our own voice (Gemini Live or speech-to-text). Without a Gemini key, fall back to
         # Windows voice typing (Win+H), which types into the focused box.
+        if self.state in ("listening", "speaking"):
+            self.app.voice.stop_live()
+            self.app.speaker.stop()
+            self.set_state("ready")
+            return
         if self.app.settings.api_key("gemini"):
             self.app.voice.listen()
             return
@@ -224,7 +330,7 @@ class SettingsDialog(wx.Dialog):
         super().__init__(parent, title="Settings", style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.app = app
         st = app.settings
-        nb = wx.Notebook(self)
+        nb = self.nb = wx.Notebook(self)
         p = wx.Panel(nb)
         nb.AddPage(p, "General")
         g = wx.FlexGridSizer(cols=2, vgap=6, hgap=8)
@@ -253,6 +359,8 @@ class SettingsDialog(wx.Dialog):
         self.steps = row("Max steps per task", wx.SpinCtrl(p, min=5, max=150, initial=st.max_steps))
         self.shots = row("", wx.CheckBox(p, label="Send screenshots too (more accurate, costs more)"))
         self.shots.SetValue(st.screenshots)
+        self.theme = row("Look", wx.Choice(p, choices=["Same as Windows", "Light", "Dark"]))
+        self.theme.SetSelection(["auto", "light", "dark"].index(st.theme))
         self.ontop = row("", wx.CheckBox(p, label="Chat window always on top"))
         self.ontop.SetValue(st.always_on_top)
         self.autostart = row("", wx.CheckBox(p, label="Start with Windows"))
@@ -294,6 +402,12 @@ class SettingsDialog(wx.Dialog):
             g2.Add(ctrl, 1, wx.EXPAND)
             return ctrl
 
+        self.engine = row2("Voice engine", wx.Choice(v, choices=["Live: speech-to-speech (fast)",
+                                                                  "Classic: speech-to-text + voice"]))
+        self.engine.SetSelection(0 if st.voice_engine == "live" else 1)
+        self.live_model = row2("Live model", wx.TextCtrl(v, value=st.live_model))
+        self.barge_in = row2("", wx.CheckBox(v, label="Let me interrupt it by talking (use headphones)"))
+        self.barge_in.SetValue(st.live_barge_in)
         self.voice_on = row2("", wx.CheckBox(v, label="Listen for the wake word"))
         self.voice_on.SetValue(st.voice_on)
         self.voice_replies = row2("", wx.CheckBox(v, label="Speak replies and reminders out loud"))
@@ -351,21 +465,35 @@ class SettingsDialog(wx.Dialog):
         m = wx.Panel(nb)
         nb.AddPage(m, "MCP")
         self.mcp_status = wx.StaticText(m, label=app.mcp_summary())
+        self.preset = wx.Choice(m, choices=[p["label"] for p in MCP_PRESETS.values()])
+        self.preset.SetSelection(0)
+        b_add = wx.Button(m, label="Add")
+        b_node = wx.Button(m, label="Check Node.js")
         b_open = wx.Button(m, label="Open mcp.json")
         b_reload = wx.Button(m, label="Reload MCP servers")
+        b_add.Bind(wx.EVT_BUTTON, self.on_mcp_add)
+        b_node.Bind(wx.EVT_BUTTON, self.on_node_check)
         b_open.Bind(wx.EVT_BUTTON, self.on_mcp_open)
         b_reload.Bind(wx.EVT_BUTTON, self.on_mcp_reload)
-        mhelp = wx.StaticText(m, label="MCP servers add tools (files, GitHub, Notion, browser…). Same format as Claude Desktop:\n"
-                                       '{"mcpServers": {"files": {"command": "npx", "args": ["-y",\n'
-                                       '  "@modelcontextprotocol/server-filesystem", "C:\\\\Users\\\\you\\\\Documents"]}}}\n'
-                                       "Local servers need Node.js. Each one is a process (about 100 MB RAM), so keep 1-2.\n"
-                                       "A tool the server doesn't mark read-only asks for your Allow every time.\n"
-                                       "Put API tokens only in mcp.json on this laptop, never in chat.")
+        add_row = wx.BoxSizer()
+        add_row.Add(wx.StaticText(m, label="Add a server:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6)
+        add_row.Add(self.preset, 1, wx.RIGHT, 6)
+        add_row.Add(b_add, 0)
+        btns = wx.BoxSizer()
+        for b in (b_node, b_open, b_reload):
+            btns.Add(b, 0, wx.RIGHT, 6)
+        mhelp = wx.StaticText(m, label="MCP servers give the agent extra tools. Pick one above and press Add:\n"
+                                       "· Files: read/write only inside the folder you choose\n"
+                                       "· Memory: a notes graph the agent can keep\n"
+                                       "· Browser (Playwright): its own browser; first run downloads ~150 MB\n"
+                                       "Needs Node.js. Each server is a process (~115 MB RAM), so keep 1-2.\n"
+                                       "A tool that isn't read-only asks for your Allow every time.\n"
+                                       "Others: Open mcp.json (Claude Desktop format). Tokens only there, never in chat.")
         mhelp.SetForegroundColour(wx.Colour(90, 90, 90))
         ms = wx.BoxSizer(wx.VERTICAL)
         ms.Add(self.mcp_status, 0, wx.ALL, 10)
-        ms.Add(b_open, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
-        ms.Add(b_reload, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        ms.Add(add_row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        ms.Add(btns, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
         ms.Add(mhelp, 0, wx.ALL, 10)
         m.SetSizer(ms)
 
@@ -378,6 +506,24 @@ class SettingsDialog(wx.Dialog):
 
     def _msg(self, text):
         wx.MessageBox(text, "WindowsAgent", parent=self)
+
+    def on_mcp_add(self, e):
+        key = list(MCP_PRESETS)[self.preset.GetSelection()]
+        folder = ""
+        if MCP_PRESETS[key].get("needs_folder"):
+            d = wx.DirDialog(self, "Kaunsa folder share karna hai? (sirf yahi folder padh/likh payega)",
+                             defaultPath=os.path.expanduser("~\\Documents"))
+            if d.ShowModal() != wx.ID_OK:
+                return
+            folder = d.GetPath()
+        name = add_preset(self.app.mcp.path, key, folder)
+        self.mcp_status.SetLabel(f"Added \"{name}\". Starting it…")
+        self.on_mcp_reload(None)
+
+    def on_node_check(self, e):
+        v = node_version()
+        self._msg(f"Node.js {v} mila ✓ MCP servers chal sakte hain." if v else
+                  "Node.js nahi mila. https://nodejs.org se LTS install karo, phir WindowsAgent restart karo.")
 
     def on_mcp_open(self, e):
         path = self.app.mcp.path
@@ -486,6 +632,12 @@ class SettingsDialog(wx.Dialog):
         st.checkpoint_steps = self.checkpoint.GetValue()
         st.user_stop = self.user_stop.GetValue()
         st.follow_up_s = self.follow_up.GetValue()
+        st.voice_engine = "live" if self.engine.GetSelection() == 0 else "classic"
+        st.live_model = self.live_model.GetValue()
+        st.live_barge_in = self.barge_in.GetValue()
+        old_theme, st.theme = st.theme, ["auto", "light", "dark"][self.theme.GetSelection()]
+        if st.theme != old_theme:
+            wx.CallAfter(self.app.frame.apply_theme)
         st.speed = "fast" if self.speed.GetSelection() == 1 else "default"
         st.custom_instructions = self.custom.GetValue()
         set_autostart(self.autostart.GetValue())
@@ -529,15 +681,8 @@ def set_autostart(on: bool) -> None:
 
 
 def make_desktop_shortcut() -> str:
-    cmd = launch_command()
-    target, args = cmd[0], " ".join(f'"{c}"' for c in cmd[1:])
-    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut("
-          "[Environment]::GetFolderPath('Desktop')+'\\WindowsAgent.lnk');"
-          f"$s.TargetPath='{target}';$s.Arguments='{args}';"
-          f"$s.WorkingDirectory='{Path(target).parent}';$s.Save()")
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                       capture_output=True, creationflags=0x08000000)
-    return "Shortcut added to your desktop." if r.returncode == 0 else "Could not make the shortcut."
+    from . import shortcuts
+    return "Shortcut added to your desktop." if shortcuts.desktop(launch_command()) else "Could not make the shortcut."
 
 
 # ---------------------------------------------------------------------- app
@@ -657,6 +802,14 @@ class AgentApp(wx.App):
     def OnInit(self):
         from .uia import WindowsDevice  # Windows only
         self.settings = Settings()
+        self.shots_dir = os.environ.get("WINDOWSAGENT_SHOTS", "")
+        if self.shots_dir:  # CI screenshots: let the screen grab see our windows
+            W.exclude_from_capture = lambda h: False
+        if UT.palette(self.settings.theme, UT.system_prefers_dark())["dark"]:
+            try:
+                self.MSWEnableDarkMode()  # wx 3.3: dark native controls
+            except Exception:  # noqa: BLE001 - older wx
+                pass
         self.gate = G.UserGate(on_wait=lambda k, m, s: wx.CallAfter(self._on_wait, k, m, s),
                                on_done=lambda: wx.CallAfter(self._on_wait_done))
         self.device = WindowsDevice()
@@ -672,6 +825,7 @@ class AgentApp(wx.App):
         self.watcher.start()
         self.mcp = McpHub(folder / "mcp.json", log=lambda k, t: wx.CallAfter(self.frame.add, k, t))
         self.overlay = OverlayWindow()
+        self.live_player = L.Player()
         self.last_spoken = False
         self.loop = AgentLoop(self.settings, self.device, self.gate,
                               log=lambda k, t: wx.CallAfter(self.frame.add, k, t),
@@ -691,7 +845,7 @@ class AgentApp(wx.App):
                                        on_stop=lambda: wx.CallAfter(self.stop, "Stopped by voice"),
                                        status=lambda t: wx.CallAfter(self._voice_status, t),
                                        log=lambda k, t: wx.CallAfter(self.frame.add, k, t),
-                                       busy=lambda: self.loop.running)
+                                       busy=lambda: self.loop.running, make_live=self._make_live)
         self.reminder_service = ReminderService(self.reminder_store, lambda item: wx.CallAfter(self._remind, item))
         self.loop.on_finished = lambda summary, ok: wx.CallAfter(self._finished, summary, ok)
         self.frame = ChatFrame(self)
@@ -708,6 +862,11 @@ class AgentApp(wx.App):
             self.frame.Show()
             W.exclude_from_capture(self.frame.GetHandle())
         self._welcome()
+        if getattr(self.frame, "logo", None) is not None:
+            self.pill.SetIcon(self.frame.GetIcon())
+        threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
+        if self.shots_dir:
+            wx.CallLater(2500, self._take_shots)
         self.voice.apply_settings()
         self.reminder_service.start()
         if self.settings.auto_update:
@@ -716,6 +875,73 @@ class AgentApp(wx.App):
             self.update_timer.Bind(wx.EVT_TIMER, lambda e: self.check_updates())
             self.update_timer.Start(6 * 3600 * 1000)
         return True
+
+    def _ensure_start_menu(self):
+        if getattr(sys, "frozen", False):
+            return
+        from . import shortcuts
+        try:
+            msg = shortcuts.ensure_start_menu(launch_command(), self.settings)
+        except Exception:  # noqa: BLE001 - never block start-up on a shortcut
+            return
+        if msg:
+            wx.CallAfter(self.frame.add, "system", msg)
+
+    def _take_shots(self):  # pragma: no cover - CI only
+        """Screenshots of the chat (light + dark) and two Settings tabs, then quit."""
+        from PIL import ImageGrab
+        out = Path(self.shots_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        f = self.frame
+        f.messages = []
+        f.SetSize((460, 680))
+        f.SetPosition((40, 40))
+        demo = [("user", "Chrome aur Notepad side by side laga do"),
+                ("agent", "⚡ Windows side by side laga di."),
+                ("user", "🎙 kal 3 baje Paper B review calendar mein daal do"),
+                ("system", "Calendar: kal 3:00 PM-3:30 PM free hai"),
+                ("agent", "🔊 Calendar mein daal diya: Sun 20 Dec 3:00 PM-3:30 PM: Paper B review."),
+                ("action", "Opened youtube.com in the browser."),
+                ("agent", "YouTube pe lofi chal raha hai. Aur kuch?")]
+
+        def grab(win, name):
+            win.Raise()
+            wx.SafeYield()
+            r = win.GetScreenRect()
+            ImageGrab.grab(bbox=(r.x, r.y, r.x + r.width, r.y + r.height), all_screens=True).save(out / name)
+
+        def step(i=0):
+            if i == 0:
+                self.settings.theme = "light"
+                f.apply_theme()
+                for k, t in demo:
+                    f.add(k, t)
+                f.set_state("listening")
+                wx.CallLater(800, step, 1)
+            elif i == 1:
+                grab(f, "1-chat-light.png")
+                self.settings.theme = "dark"
+                f.apply_theme()
+                f.set_state("speaking")
+                wx.CallLater(800, step, 2)
+            elif i == 2:
+                grab(f, "2-chat-dark.png")
+                self.settings.theme = "light"
+                f.apply_theme()
+                d = self._shot_dialog = SettingsDialog(f, self)
+                d.SetPosition((520, 40))
+                d.nb.SetSelection(1)
+                d.Show()
+                wx.CallLater(800, step, 3)
+            elif i == 3:
+                grab(self._shot_dialog, "3-settings-voice.png")
+                self._shot_dialog.nb.SetSelection(3)
+                wx.CallLater(800, step, 4)
+            else:
+                grab(self._shot_dialog, "4-settings-mcp.png")
+                self._shot_dialog.Destroy()
+                self.quit()
+        step()
 
     def _welcome(self):
         f = self.frame
@@ -731,6 +957,7 @@ class AgentApp(wx.App):
     # --- agent callbacks (on the GUI thread)
     def _status(self, s: str):
         warn = s.startswith("Your turn") or s.startswith("Waiting for your")
+        self.frame.set_state("waiting" if warn else "working", "Tumhari baari" if warn else "Kaam chalu")
         self.pill.set_text(("WindowsAgent · " + s) + ("  (Ctrl+Alt+Q stops)" if not warn else ""), warn)
 
     def _on_wait(self, kind, message, soft):
@@ -819,6 +1046,8 @@ class AgentApp(wx.App):
         self.from_hotkey = False
 
     def _voice_status(self, t: str):
+        if not self.loop.running:
+            self.frame.set_state(UT.voice_state(t))
         self.pill.set_text("WindowsAgent · " + t)
         if not (t.startswith("Sun raha") or t.startswith("Samajh raha")):
             wx.CallLater(2500, self._hide_pill_if_idle)
@@ -845,6 +1074,7 @@ class AgentApp(wx.App):
         self.gate.press(a)
 
     def stop(self, reason: str = "Stopped by you"):
+        self.voice.stop_live()
         if self.loop.running:
             self.loop.stop(reason)
 
@@ -878,6 +1108,45 @@ class AgentApp(wx.App):
                  for n, s in self.mcp.servers.items()]
         return "MCP servers:\n" + ("\n".join(lines) or "(none enabled)")
 
+    # --- speech-to-speech (Gemini Live)
+    def _make_live(self):
+        st = self.settings
+        key = st.api_key("gemini")
+        if st.voice_engine != "live" or not key or self.gate.waiting or self.loop.running:
+            return None  # classic voice for Allow/answers and while a task runs
+        import datetime as _dt
+        system = L.system_text(T.language_rule(st.reply_language), _dt.datetime.now().strftime("%A %d %b %Y, %I:%M %p"),
+                               notes="\n".join(f"- {n}" for n in self.memory.notes()[:20]),
+                               custom=st.custom_instructions)
+        setup = L.setup_message(st.live_model, st.tts_voice, system)
+        return L.LiveSession(lambda url: wsclient.WebSocket.connect(url), key, setup, self._live_tool, L.Mic(),
+                             self.live_player,
+                             on_user_text=lambda t: wx.CallAfter(self.frame.add, "user", "🎙 " + t),
+                             on_model_text=lambda t: wx.CallAfter(self.frame.add, "agent", "🔊 " + t),
+                             status=lambda t: wx.CallAfter(self._voice_status, t), on_ready=V.chime,
+                             idle_s=max(3, st.follow_up_s or 8), barge_in=st.live_barge_in)
+
+    def _live_tool(self, text: str):
+        """run_on_laptop from the Live model (its own thread): instant commands now, else the agent."""
+        if self.loop.running:
+            if I.normalize(text) in STOP_WORDS:
+                wx.CallAfter(self.stop, "Stopped by voice")
+                return L.ToolResult("Stopped the running task.")
+            return L.ToolResult("The laptop is still busy with the previous task. Ask the user to wait or say stop.")
+        action = I.parse(text)
+        if action is not None and action.kind != "calendar_add":  # calendar adds ask Allow: agent path
+            try:
+                reply = self.instant.run(action)
+            except Exception as ex:  # noqa: BLE001
+                reply = f"It failed ({type(ex).__name__})."
+            if reply is not None:
+                self.memory.log_request(text)
+                wx.CallAfter(self.frame.add, "agent", "⚡ " + reply)
+                return L.ToolResult(reply)
+        wx.CallAfter(self._start_loop, text)
+        return L.ToolResult("Started it on the laptop; it can take a little while and the result will be spoken "
+                            "when it's done. Tell the user in a few words that you're on it.", end_session=True)
+
     def apply_on_top(self):
         st = self.frame.GetWindowStyle()
         st = (st | wx.STAY_ON_TOP) if self.settings.always_on_top else (st & ~wx.STAY_ON_TOP)
@@ -904,7 +1173,7 @@ class AgentApp(wx.App):
         libraries downloads the whole portable folder (about 50 MB) and swaps it after a restart."""
         def work():
             try:
-                info = updater.check(self.settings.update_url)
+                info = updater.check_any(self.settings.update_urls)
             except Exception:
                 # automatic checks stay silent (e.g. the releases repo is private or the laptop is offline)
                 if manual:

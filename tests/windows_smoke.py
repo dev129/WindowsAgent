@@ -70,9 +70,25 @@ def main():
     assert box.get("ok"), "typed text not read back"
     assert box.get("layout"), "notepad was not placed on the left half"
     assert box.get("min") and box.get("restored"), "minimize/restore did not work"
+    live_tls_check()
     overlay_check()
     grid_check()
     print("SMOKE OK")
+
+
+def live_tls_check():
+    """Our stdlib WebSocket reaches Gemini Live through Windows' own certificates (a fake key is refused)."""
+    from windowsagent import wsclient
+    try:
+        ws = wsclient.WebSocket.connect(
+            "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta."
+            "GenerativeService.BidiGenerateContent?key=NOT_A_REAL_KEY")
+        ws.send_text('{"setup": {"model": "models/gemini-4-live"}}')
+        ws.recv()
+        print("live: unexpected answer")
+    except wsclient.WsClosed as e:
+        print("live websocket ok, server said:", e.code, e.reason[:80])
+        assert e.code in (1007, 1008), e
 
 
 def overlay_check():
