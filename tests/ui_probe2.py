@@ -48,7 +48,7 @@ try:
     wv.SetBackgroundColour(wx.TransparentColour)
 except Exception as e:  # noqa: BLE001
     rep["transparent_err"] = repr(e)
-wv.Create(f, size=(640, 360), backend=H.WebViewBackendEdge)
+wv.Create(f, size=(640, 360))
 s = wx.BoxSizer(); s.Add(wv, 1, wx.EXPAND); f.SetSizer(s)
 msgs = []
 wv.Bind(H.EVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, lambda e: msgs.append(e.GetString()))
