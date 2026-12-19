@@ -62,4 +62,12 @@
 - [x] 23. shortcuts.py + icon (build/make_icon.py) + ensure_start_menu at start (_Req 18_)
 - [x] 24. MCP presets, add_preset, node_version, Settings MCP tab (_Req 19_)
 - [x] 25. ChatFrame redesign, ui_theme.py, Look setting, CI screenshots (_Req 20_)
-- [ ] 26. Publish 0.5.0 in dist/ (latest.json), Windows CI, report with screenshots
+- [x] 26. Publish 0.5.0 in dist/ (latest.json), Windows CI, report with screenshots
+
+## 0.6.0 (Rovy)
+- [x] 27. Mockups (design/), stack probes on Windows CI (pywebview, wx.html2 Edge, DWM vs accent blur) (_Req 21_)
+- [x] 28. webui.py (settings form + apply), web/rovy.html|css|js, gui_web.py frames, glass.py (_Req 21_)
+- [x] 29. Rename, %APPDATA% copy, wake word migration, Start menu + autostart rename, tray (_Req 22_)
+- [x] 30. Upgrade test: real 0.5.0 portable updates itself to 0.6.0 on Windows CI (_Req 22.3_)
+- [x] 31. Inno Setup installer, winget manifests, winget validate, ARP version sync (_Req 23_)
+- [ ] 32. Publish dist/latest.json 0.6.0; winget submission only after his yes

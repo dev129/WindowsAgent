@@ -243,3 +243,22 @@ ui_theme.py   light/dark palettes, chat bubbles as HTML for wx.html.HtmlWindow, 
 updater.py    check_any(): dev129/WindowsAgent/main/dist/latest.json first, releases repo second.
 mcp_client.py MCP_PRESETS (files / memory / browser), add_preset(), node_version().
 ```
+
+
+## 0.6.0: Rovy (glass UI, tray, rename)
+- **UI**: `gui_web.py` hosts `web/rovy.html` (one page, three views: `chat`, `pill`, `settings`) in wx frames
+  with the Edge WebView2 backend (`wx.html2`, transparent background). Page <-> Python: `window.rovy.postMessage`
+  (wx script message handler) and `RunScriptAsync("rovyRecv(json)")`. The frames expose the old ChatFrame /
+  StatusPill methods, so `AgentApp` drives either UI; without WebView2 the old wx windows open.
+- **Glass** (`glass.py`): `SetWindowCompositionAttribute` accent blur behind the window + rounded window region.
+  Tested on Windows CI: `DwmEnableBlurBehindWindow` (DWM alpha) makes WebView2's content invisible, so it is not
+  used. Off when Windows "Transparency effects" is off, on battery (if chosen) or with Fast (solid).
+- **Settings form** (`webui.py`): every setting as data (`schema`) and saving (`apply`), tested without wx.
+- **Tray**: `wx.adv.TaskBarIcon`; closing hides; Quit removes the icon and exits the main loop.
+  Start with Windows: HKCU Run value `Rovy` with `--background` (`autostart.py`, migrates the old value).
+- **Rename**: `%APPDATA%\Rovy` (copied once from `%APPDATA%\WindowsAgent`; DPAPI keys still decrypt because
+  DPAPI is tied to the Windows user and the entropy string stays the same). Package name stays `windowsagent`
+  so the 0.5.0 updater (which only swaps `app\windowsagent\`) can install 0.6.0.
+- **Installer / winget**: `build/rovy.iss` (Inno Setup, per user, `%LOCALAPPDATA%\Programs\Rovy`, fixed AppId),
+  `build/winget_manifest.py`. After a self-update the app writes its version into the installer's uninstall
+  entry (`updater.sync_installed_version`), so winget and the built-in updater agree.

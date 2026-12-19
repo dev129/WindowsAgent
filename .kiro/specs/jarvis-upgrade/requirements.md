@@ -170,3 +170,17 @@ Studio, pasted by him into Settings). Everything that runs locally must be light
 
 ### Requirement 20: UI
 1. The chat shall show bubbles, a status chip (ready/listening/thinking/speaking/working/waiting), quick buttons and light/dark themes.
+
+### Requirement 21: Skydive-style glass UI (his ask, 19 Dec; mockups approved: "Green light for all")
+1. A floating pill at the top center shall show listening (waveform + live transcript), working (last steps), speaking and waiting (Allow / your-turn card) with Stop.
+2. The chat panel and settings shall be glass (transparent + blur) with a Fast (solid) style, auto-solid on battery (optional) and when Windows transparency is off.
+3. Every feature, safety gate and hotkey of 0.5.0 shall keep working; without WebView2 the old windows open.
+
+### Requirement 22: Rovy (his ask)
+1. The app shall be called Rovy everywhere he sees it; keys, settings and data move from %APPDATA%\WindowsAgent without loss; the wake word default becomes "hey rovy".
+2. Closing the window keeps Rovy in the tray; the tray menu has Open, Talk, Pause wake word, Settings, update status, Check updates, Start with Windows (off by default), Quit.
+3. The 0.5.0 app on his laptop shall reach 0.6.0 by its own updater (tested on Windows CI).
+
+### Requirement 23: winget (his ask: "winget upgrade --all")
+1. A per-user installer with a fixed product code and winget manifests shall be prepared and validated; the public submission waits for his yes.
+2. The built-in updater shall keep the installed version that winget sees in sync.

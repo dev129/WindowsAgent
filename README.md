@@ -1,7 +1,7 @@
-# WindowsAgent 0.5.0 ("Jarvis")
+# Rovy 0.6.0 (formerly WindowsAgent)
 
 A Hinglish voice assistant **and** a Pilot that drives your Windows laptop, in one app.
-Say "Hey Jarvis" (or press Ctrl+Alt+J), talk, and it does the work: opens apps, reads the window through
+Say "Hey Rovy" (or press Ctrl+Alt+J), talk, and it does the work: opens apps, reads the window through
 Windows UI Automation, clicks and types, arranges windows, sets reminders and remembers your preferences.
 Brain: Google Gemini with your own AI Studio key (free tier works). Nothing heavy runs locally, so a
 CPU-only i5 laptop is enough. Logins, passwords, OTPs and payments are always yours.
@@ -12,9 +12,13 @@ Spec (cc-sdd): [.kiro/specs/jarvis-upgrade](.kiro/specs/jarvis-upgrade).
 ## What's in it
 | Feature | Idea from | How it runs |
 |---|---|---|
+| Glass UI (0.6.0): top pill with waveform / steps / Allow card, glass chat panel, glass settings; Fast (solid) look and auto-solid on battery | Skydive look | Edge WebView2 in wx frames + Windows blur |
+| Runs in the tray (0.6.0): close = keep running, Quit in tray, optional start with Windows | his ask | wx TaskBarIcon |
+| Renamed to Rovy (0.6.0): data copied from %APPDATA%\WindowsAgent, wake word "hey rovy" | his ask | local |
+| Installer + winget manifests (0.6.0, not submitted yet) | his ask | Inno Setup, per-user |
 | Pilot: reads controls by name, clicks/types, one checked action per step | OpenUltron Pilot (free Skydive alternative), WindowsAgent 0.2 | Gemini + UI Automation |
 | Stop by Esc twice or by moving the mouse; "aage badhu?" every 15 steps | OpenUltron | local |
-| "Hey Jarvis" wake word | Jiwa (Windows System.Speech grammar) | local, built into Windows, ~0 CPU |
+| "Hey Rovy" wake word | Jiwa (Windows System.Speech grammar) | local, built into Windows, ~0 CPU |
 | Hinglish speech-to-text, spoken replies | Jiwa, OpenUltron | Gemini (TTS fallback: Windows voice) |
 | Instant commands with no AI call (volume, media, brightness, lock, time, open app, scroll, "thoda aur") | OpenUltron | local |
 | Window layouts: side by side, tile 3-4, left/right, maximize, swap, undo | Jiwa | local (Win32) |

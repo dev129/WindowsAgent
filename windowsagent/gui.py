@@ -392,6 +392,8 @@ class SettingsDialog(wx.Dialog):
         self.shots.SetValue(st.screenshots)
         self.theme = row("Look", wx.Choice(p, choices=["Same as Windows", "Light", "Dark"]))
         self.theme.SetSelection(["auto", "light", "dark"].index(st.theme))
+        self.glassui = row("", wx.CheckBox(p, label="Naya glass look (Rovy restart ke baad)"))
+        self.glassui.SetValue(st._get("ui", "web") != "classic")
         self.ontop = row("", wx.CheckBox(p, label="Chat window always on top"))
         self.ontop.SetValue(st.always_on_top)
         self.autostart = row("", wx.CheckBox(p, label="Start with Windows"))
@@ -651,6 +653,7 @@ class SettingsDialog(wx.Dialog):
         st.max_steps = self.steps.GetValue()
         st.screenshots = self.shots.GetValue()
         st.always_on_top = self.ontop.GetValue()
+        st._set("ui", "web" if self.glassui.GetValue() else "classic")
         st.auto_update = self.autoupd.GetValue()
         st.extra_hard_sites_text = self.sites.GetValue()
         st.voice_on = self.voice_on.GetValue()
@@ -860,7 +863,7 @@ class AgentApp(wx.App):
 
         # windows: the glass WebView UI, or the old wx windows if WebView2 isn't there
         self.web = False
-        if os.environ.get("ROVY_CLASSIC") != "1":
+        if os.environ.get("ROVY_CLASSIC") != "1" and self.settings._get("ui", "web") != "classic":
             try:
                 from . import gui_web
                 if gui_web.available():
@@ -1021,6 +1024,17 @@ class AgentApp(wx.App):
                 wx.CallLater(1500, step, 3)
             elif i == 3:
                 grab(f, "3-panel.png")
+                # real keystrokes into the page: WebView -> JS -> Python -> instant command -> page
+                self.show_chat()
+                wx.CallLater(800, step, 31)
+            elif i == 31:
+                sim = wx.UIActionSimulator()
+                sim.Text("time kya hai")
+                sim.Char(wx.WXK_RETURN)
+                wx.CallLater(2500, step, 32)
+            elif i == 32:
+                info["typed_ok"] = ("user", "time kya hai") in getattr(f, "messages", [])
+                info["reply"] = next((t for k, t in reversed(getattr(f, "messages", [])) if k == "agent"), "")[:80]
                 self.open_settings("look")
                 wx.CallLater(3500, step, 4)
             elif i == 4:
@@ -1344,6 +1358,10 @@ class AgentApp(wx.App):
             self.check_updates(manual=True)
         elif aid == "classic_settings":
             SettingsDialog(None, self).ShowModal()
+        elif aid == "use_classic":
+            self.settings._set("ui", "classic")
+            say("Agli baar Rovy purani plain windows mein khulega. Wapas glass ke liye: Settings > General > "
+                "\"Naya glass look\" tick karo.")
         elif aid == "quit":
             self.quit()
 

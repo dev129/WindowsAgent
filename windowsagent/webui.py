@@ -115,6 +115,7 @@ def schema(st, extra: dict) -> list[dict]:
     add("about", "hotkeys", "info", "", "Ctrl+Alt+Space = Rovy kholo · Ctrl+Alt+J = bolo · Ctrl+Alt+Q = roko · "
         "Esc do baar = roko · mouse top-left corner = emergency stop")
     add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "classic_settings", "label": "Purani settings window"},
+                                                                {"id": "use_classic", "label": "Purani plain windows use karo"},
                                                                 {"id": "quit", "label": "Rovy band karo (Quit)", "danger": True}])
     return f
 

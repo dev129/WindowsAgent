@@ -1,39 +1,46 @@
-# WindowsAgent 0.5.0 ("Jarvis") — setup (5 minutes)
+# Rovy 0.6.0 — setup (5 minutes)
 
-Talk or type in Hinglish; it opens apps, reads the window, clicks and types for you, arranges windows,
-sets reminders and remembers what you tell it. Runs on a normal i5 laptop with no GPU: the thinking,
-speech-to-text and voice happen in Google's Gemini (online). Logins, passwords, OTPs and payments stay yours.
+Rovy is the new name of WindowsAgent. Talk or type in Hinglish; it opens apps, reads the window, clicks
+and types for you, arranges windows, sets reminders and remembers what you tell it. Runs on a normal i5
+laptop with no GPU: the thinking, speech-to-text and voice happen in Google's Gemini (online). Logins,
+passwords, OTPs and payments stay yours.
 
-## Install (once)
-1. Download `WindowsAgent-0.5.0-portable.zip` (about 48 MB) from
-   https://github.com/dev129/WindowsAgent/raw/main/dist/WindowsAgent-0.5.0-portable.zip
+## Already have WindowsAgent 0.5.0? Nothing to do
+0.5.0 updates itself to Rovy (start-up check, then every 6 hours, only when it's idle). Your key,
+settings, memory, reminders, skills, MCP servers and Calendar sign-in are copied from
+`%APPDATA%\WindowsAgent` to `%APPDATA%\Rovy` on first start (the old folder stays as a backup).
+The wake word becomes "hey rovy" unless you had changed it. The Start menu entry becomes **Rovy**.
+
+## Install (new laptop)
+1. Download `Rovy-0.6.0-portable.zip` (about 48 MB) from
+   https://github.com/dev129/WindowsAgent/raw/main/dist/Rovy-0.6.0-portable.zip
 2. Right-click the zip > **Properties** > tick **Unblock** (if shown) > OK.
 3. Right-click > **Extract All…** into `Documents` (not Program Files).
-4. Open `Documents\WindowsAgent` and double-click **Start WindowsAgent.cmd**.
+4. Open `Documents\Rovy` and double-click **Start Rovy.cmd**.
    If SmartScreen says "Windows protected your PC": **More info > Run anyway**.
-5. On first start it adds itself to the **Start menu**: press **Win**, type **WindowsAgent**, Enter.
-   (Settings > General > Desktop shortcut adds one on the desktop too.)
+5. On first start it adds itself to the **Start menu**: press **Win**, type **Rovy**, Enter.
 
-Your settings and key live in `%APPDATA%\WindowsAgent`, so a new folder keeps them.
+## Runs in the background (tray)
+Closing the panel (— or Esc) keeps Rovy running in the tray (near the clock), so the wake word, reminders
+and hotkeys keep working. Tray icon: click = open; right-click = Rovy kholo, Abhi baat karo, Wake word
+roko/chalu, Settings, update status, Update check, **Windows ke saath start karo** (off unless you tick it;
+then it starts straight in the tray), **Quit**.
 
 ## Updates (automatic)
-The app checks https://github.com/dev129/WindowsAgent (public) at start and every 6 hours and updates
-itself when it's idle. If a version needs new libraries it downloads the whole folder (about 50 MB),
-checks its SHA-256, swaps folders after closing and starts again; if the swap fails it starts the old one.
-- Coming from **0.3.0**: it updates to 0.5.0 by itself.
-- Coming from **0.4.0**: install 0.5.0 once from the zip above (0.4.0 looks in a repo that is still
-  private); after that it updates by itself.
-Turn it off: Settings > General > Install updates automatically.
+Rovy checks https://github.com/dev129/WindowsAgent (public) at start and every 6 hours and updates itself
+when it's idle, after checking the file's SHA-256. If a version needs new libraries it downloads the whole
+folder (about 50 MB), swaps folders after closing and starts again; if the swap fails it starts the old one.
+After an update the tray shows "Update ho gaya: Rovy x se y". Turn it off: Settings > Updates.
 
 ## Gemini key (you make it, you paste it)
 1. Open https://aistudio.google.com/apikey, sign in with your Google account, **Create API key**.
-2. WindowsAgent > **Settings** > provider **Gemini** > paste it in **Gemini API key** > OK.
+2. Rovy > **Settings** (⚙) > General > provider **Gemini** > paste it in **Gemini API key** > OK.
    The key is encrypted with your Windows login and never leaves the laptop except to Google.
 3. Default brain: `gemini-helium` (free tier). If it misbehaves, type `gemini-3.8-flash` in **Gemini model**.
    On the free tier Google may use what you send to improve its products; password/OTP/card fields and
    bank/payment pages are never sent.
 
-## Voice ("Hey Jarvis")
+## Voice ("Hey Rovy")
 **Live voice (new in 0.5.0, default):** speech-to-speech with Gemini Live (`gemini-4-live`, free tier).
 Your voice streams to Gemini while you talk, Gemini notices when you stop, and its spoken answer starts
 playing while it is still being made, so there are no separate speech-to-text and voice steps. For anything
@@ -48,7 +55,7 @@ says so and uses the classic voice for 10 minutes. Settings > Voice > **Voice en
 - Allow / Deny answers and questions from a running task still use the classic voice ("haan" / "nahi").
 
 1. Windows Settings > Privacy & security > **Microphone**: turn on **Let desktop apps access your microphone**.
-2. WindowsAgent > Settings > **Voice** > tick **Listen for the wake word** > OK.
+2. Rovy > Settings > **Voice** > turn on **Wake word sunte raho** > Save.
 3. Say **"Hey Jarvis"**, wait for the beep, then speak, e.g. *"Chrome kholo aur YouTube pe lofi chalao"*.
    Or press **Ctrl+Alt+J** (or the **Mic** button) and speak — no wake word needed.
 4. Replies and reminders are spoken (Gemini voice; Windows' own voice if that fails). Turn it off with
@@ -65,7 +72,7 @@ no English speech recognizer, the chat says so; Ctrl+Alt+J still works. "Hey Jar
 
 ## Google Calendar (read + create/move/delete, each change after your "haan")
 One-time setup, about 10 minutes, all in your own Google account (I can't do these steps for you):
-1. Open https://console.cloud.google.com, top bar > **New project** (name: WindowsAgent).
+1. Open https://console.cloud.google.com, top bar > **New project** (name: Rovy, or keep the WindowsAgent one you made).
 2. **APIs & Services > Library** > search **Google Calendar API** > **Enable**.
 3. **APIs & Services > OAuth consent screen** (Google Auth Platform): User type **External**, app name
    WindowsAgent, your email as support + developer contact. Under **Audience** add your own Gmail as a test user.
@@ -74,7 +81,7 @@ One-time setup, about 10 minutes, all in your own Google account (I can't do the
    every 7 days and you'd have to press Connect again.
 4. **APIs & Services > Credentials > Create credentials > OAuth client ID > Desktop app** > Create >
    **Download JSON**.
-5. WindowsAgent > Settings > **Calendar** > **Choose OAuth client file** (the JSON) > **Connect Google Calendar**.
+5. Rovy > Settings > **Google Calendar** > **OAuth client file chuno** (the JSON) > **Connect**.
    Your browser opens Google's own sign-in page: sign in, you'll see "Google hasn't verified this app"
    (it's your own app) > **Advanced > Go to WindowsAgent** > Allow. The tab then says "connected".
 6. Try: `aaj ka schedule`, `kal 3 baje standup calendar mein daal do`, or ask the agent
@@ -109,7 +116,7 @@ Bare times 1-7 in calendar commands mean PM ("kal 3 baje" = 3 PM).
 | `maps, weather, youtube aur gmail grid mein kholo` | each site in its own browser window, 2x2 grid |
 | `chrome ko dusri screen pe bhejo`, `dusri screen pe bhejo` | move a window to your other display |
 | `chrome minimize karo`, `window wapas lao`, `notepad band karo` | minimize, bring back, close a window |
-| `is window ka screenshot lo` | saves it in Pictures\WindowsAgent and opens it |
+| `is window ka screenshot lo` | saves it in Pictures\Rovy and opens it |
 | `drawing hatao` | removes what the agent drew on the screen |
 
 Anything longer ("IRCTC pe kal ka Jaipur-Udaipur train dekho") goes to Gemini, which drives the laptop.
@@ -122,7 +129,7 @@ Anything longer ("IRCTC pe kal ka Jaipur-Udaipur train dekho") goes to Gemini, w
 | Stop the agent | **Esc twice**, move the mouse yourself, **Ctrl+Alt+Q**, Stop, "Hey Jarvis stop", or mouse to the top-left corner |
 | Long tasks | every 15 steps it asks "aage badhu?" (Settings > Voice to change, 0 = never) |
 | "Do this here" | press Ctrl+Alt+Space while that app is open, then type the task |
-| Your own recipes | `%APPDATA%\WindowsAgent\skills\<name>\SKILL.md` (see README) |
+| Your own recipes | `%APPDATA%\Rovy\skills\<name>\SKILL.md` (see README) |
 
 **Your turn (hand-off):** on a login, password, OTP, PIN, card, bank or payment screen the agent stops
 reading the screen, the top pill turns orange and the chat shows **Continue**. Do that step yourself, then
@@ -160,9 +167,14 @@ Each local server is its own process (the files server used about 115 MB of RAM 
 1-2 on 8 GB. A tool that the server doesn't mark read-only asks for your **Allow** every time. Tokens go
 only in `mcp.json` on your laptop, never in chat.
 
-## Look
-Chat bubbles, a status chip (Ready / Sun raha hoon / Soch raha hoon / Bol raha hoon / Kaam chalu /
-Tumhari baari), quick buttons, light and dark: Settings > General > **Look** (Same as Windows / Light / Dark).
+## Look (new in 0.6.0)
+- **Top pill** (top center): shows while Rovy listens (waveform + what you're saying), works (the last steps)
+  or speaks, with Stop. An Allow / "tumhari baari" card appears right in it.
+- **Chat panel** (right side): glass panel with bubbles, Allow card, quick buttons, mic and Send.
+- **Settings**: General, Voice, Google Calendar, MCP tools, Look, Updates, About.
+- Settings > **Look**: Glass or **Fast (solid)**, Auto / Dark / Light, how frosted the glass is, accent colour,
+  **Battery pe Fast mode** (on battery it switches to solid). If Windows' own "Transparency effects" is off,
+  Rovy stays solid by itself. If WebView2 is missing, Rovy opens the old plain windows instead.
 
 ## What it never does
 - Never reads or sends password / OTP / PIN / card fields, or bank and payment sites, to the AI.
@@ -172,18 +184,18 @@ Tumhari baari), quick buttons, light and dark: Settings > General > **Look** (Sa
 
 ## If something goes wrong
 - Nothing happens on double-click: run `python\python.exe app\run.pyw` from that folder in a terminal
-  and check `%APPDATA%\WindowsAgent\crash.log`.
+  and check `%APPDATA%\Rovy\crash.log` (and `webui-error.log` if the old plain windows opened).
 - "Mic nahi khula": microphone privacy setting (above), or another app holds the mic.
 - Gemini "rate limit / quota": the free tier has per-minute limits; wait a minute.
-- It can't click inside an app started "as administrator": run WindowsAgent as administrator too.
+- It can't click inside an app started "as administrator": run Rovy as administrator too.
 
 ## Testing so far (honest)
-On Linux here: 171 unit tests, including the WebSocket client against a local test server, the Live
-session (tool calls, transcripts, interruptions, half-duplex, errors that hide the key), themes, Start menu
-shortcut script, MCP presets and the update URL list. The WebSocket client also reached Google's real
-Live endpoint (with a fake key Google answered "API key not valid", which proves the connection works).
-On Windows (GitHub's Windows machine): the same tests, the Notepad smoke test, the Live endpoint through
-Windows' own certificates, the real app started with screenshots of the new UI, and the Start menu
-shortcut created.
-Not run yet: a real Live conversation (needs your key and mic), how fast it is on your laptop (the chat
-prints the times), wake word with your voice, a second monitor, Google Calendar sign-in.
+On Linux here: 186 unit tests (settings form, rename + data copy, glass rules, page messages, updater).
+On Windows (GitHub's Windows machine, 19 Dec 2026):
+- the same tests, the Notepad smoke test, the Live endpoint check;
+- the real app started in glass and solid look with screenshots of the pill, Allow card, panel and settings,
+  tray icon present, Start menu entry **Rovy**;
+- **the real 0.5.0 portable app updated itself to 0.6.0** (found it, checksum ok, no 50 MB download), then
+  started as Rovy with the same key, settings moved to `%APPDATA%\Rovy`, wake word "hey rovy".
+Not checked yet: the real blur on your screen (GitHub's Windows machine draws blur as plain grey), a real
+Live conversation, speed on your laptop, wake word "hey rovy" with your voice, a second monitor.
