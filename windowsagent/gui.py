@@ -1299,10 +1299,10 @@ class AgentApp(wx.App):
             elif i == 7:
                 screen("6-diagnostics.png")
                 info["diag_report"] = self.last_report[:3000]
-                p = self.pill
-                p.answer, p.error = "Aaj 3 naye mail: Dr. Sharma (project review kal 11 baje), GATE admit card, Amazon order.", False
-                p.mode, p.title, p.text = "speaking", "Rovy · bol raha hoon", ""
-                p._push()
+                sp = self.pill
+                sp.answer, sp.error = "Aaj 3 naye mail: Dr. Sharma (project review kal 11 baje), GATE admit card, Amazon order.", False
+                sp.mode, sp.title, sp.text = "speaking", "Rovy · bol raha hoon", ""
+                sp._push()
                 wx.CallLater(2500, step, 8)
             elif i == 8:
                 screen("7-speaking.png")

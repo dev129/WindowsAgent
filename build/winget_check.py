@@ -20,7 +20,8 @@ ok = True
 for f in sorted(d.glob("*.yaml")):
     data = yaml.load(f.read_text("utf-8"), Loader=Loader)
     kind = {"version": "version", "installer": "installer", "defaultLocale": "defaultLocale"}[data["ManifestType"]]
-    url = f"https://raw.githubusercontent.com/microsoft/winget-cli/master/schemas/JSON/manifests/v1.9.0/manifest.{kind}.1.9.0.json"
+    mv = data["ManifestVersion"]
+    url = f"https://raw.githubusercontent.com/microsoft/winget-cli/master/schemas/JSON/manifests/v{mv}/manifest.{kind}.{mv}.json"
     schema = json.loads(urllib.request.urlopen(url, timeout=60).read())
     errs = list(jsonschema.Draft7Validator(schema).iter_errors(data))
     print(f.name, "schema OK" if not errs else "ERRORS")

@@ -9,8 +9,9 @@ from pathlib import Path
 
 ID = "Dev129.Rovy"
 PRODUCT_CODE = "{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
-URL = "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/Rovy-{v}-setup.exe"
-HEAD = "# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.1.9.0.schema.json\n\n"
+URL = "https://github.com/dev129/WindowsAgent/releases/download/v{v}/Rovy-{v}-setup.exe"  # immutable release asset (reviewer ask)
+MV = "1.28.0"
+HEAD = "# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}." + MV + ".schema.json\n\n"
 
 
 def files(v: str, sha: str, date: str, license_: str) -> dict[str, str]:
@@ -19,7 +20,7 @@ def files(v: str, sha: str, date: str, license_: str) -> dict[str, str]:
 PackageVersion: {v}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.9.0
+ManifestVersion: {MV}
 """,
         f"{ID}.installer.yaml": HEAD.format(kind="installer") + f"""PackageIdentifier: {ID}
 PackageVersion: {v}
@@ -33,13 +34,15 @@ AppsAndFeaturesEntries: [{{DisplayName: Rovy, Publisher: dev129, ProductCode: '{
 InstallationMetadata: {{DefaultInstallLocation: '%LOCALAPPDATA%\\Programs\\Rovy'}}
 Installers: [{{Architecture: x64, InstallerUrl: '{URL.format(v=v)}', InstallerSha256: {sha.upper()}}}]
 ManifestType: installer
-ManifestVersion: 1.9.0
+ManifestVersion: {MV}
 """,
         f"{ID}.locale.en-US.yaml": HEAD.format(kind="defaultLocale") + f"""PackageIdentifier: {ID}
 PackageVersion: {v}
 PackageLocale: en-US
 Publisher: dev129
 PublisherUrl: https://github.com/dev129
+PublisherSupportUrl: https://github.com/dev129/WindowsAgent/issues
+PrivacyUrl: https://dev129.github.io/WindowsAgent/privacy.html
 PackageName: Rovy
 PackageUrl: https://github.com/dev129/WindowsAgent
 License: {license_}
@@ -48,7 +51,7 @@ ShortDescription: Hinglish voice assistant that works your Windows laptop (Gemin
 Description: Rovy listens in Hinglish, opens and arranges apps, reads and fills pages, manages Google Calendar and reminders, and asks before anything risky. Logins, passwords, OTPs and payments always stay with you.
 Tags: [assistant, voice, hinglish, gemini, automation]
 ManifestType: defaultLocale
-ManifestVersion: 1.9.0
+ManifestVersion: {MV}
 """,
     }
 
