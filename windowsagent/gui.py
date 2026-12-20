@@ -1387,14 +1387,14 @@ class AgentApp(wx.App, App09):
                 # 0.9: a plain question goes the no-screen way (no keys on the runner: every model says so)
                 self.submit("what is the capital of australia?")
                 info["plain_routed"] = self.asking
-                wx.CallLater(6000, step, 13)
-            elif i == 13:
+                wx.CallLater(6000, step, 113)
+            elif i == 113:
                 info["plain_reply"] = (self.pill.answer or "")[:160]
                 info["plain_loop_ran"] = self.loop.running
                 self.pill.finish()
                 self.open_home()  # the calm blue Home, as the tray click opens it
-                wx.CallLater(2500, step, 14)
-            elif i == 14:
+                wx.CallLater(2500, step, 114)
+            elif i == 114:
                 h = self.home_win
                 h.post({"type": "home", "home": {"lines": [
                     ["user", "mera latest mail check karo"],
@@ -1402,16 +1402,16 @@ class AgentApp(wx.App, App09):
                     ["user", "aaj ka mausam"],
                     ["agent", "Jaipur mein abhi 14°C (saaf aasmaan), mehsoos 13°C. Aaj 24° / 9°."]],
                     "mode": "listening", "weather": "Jaipur 14°C · saaf aasmaan"}})
-                wx.CallLater(3500, step, 15)
-            elif i == 15:
+                wx.CallLater(3500, step, 115)
+            elif i == 115:
                 screen("10-home.png")
                 info["home_size"] = list(self.home_win.GetSize())
                 info["home_sys"] = self._sys
                 self.settings.theme = "light"
                 self.refresh_look()
                 self.home_win.apply_theme()
-                wx.CallLater(2000, step, 16)
-            elif i == 16:
+                wx.CallLater(2000, step, 116)
+            elif i == 116:
                 screen("11-home-light.png")
                 self.settings.theme = "dark"
                 self.refresh_look()
@@ -1422,26 +1422,26 @@ class AgentApp(wx.App, App09):
                 self.pill.mode = "working"
                 self.pill._push()
                 self._orb("working")
-                wx.CallLater(2500, step, 17)
-            elif i == 17:
+                wx.CallLater(2500, step, 117)
+            elif i == 117:
                 info["orb_shown"] = bool(self.orb_win and self.orb_win.IsShown())
                 if self.cursor is not None:
                     sw, sh = wx.GetDisplaySize()
                     self.cursor.point(sw // 3, sh // 2, "click")
-                wx.CallLater(1200, step, 18)
-            elif i == 18:
+                wx.CallLater(1200, step, 118)
+            elif i == 118:
                 screen("12-orb-cursor.png")
                 info["cursor_visible"] = bool(self.cursor and self.cursor.visible)
                 self.pill.finish()
                 self.settings.mini_orb = False
                 self._orb("ready")
                 self.open_settings("telegram")
-                wx.CallLater(3000, step, 19)
-            elif i == 19:
+                wx.CallLater(3000, step, 119)
+            elif i == 119:
                 screen("13-settings-telegram.png")
                 self.settings_win.go("voice")
-                wx.CallLater(1500, step, 20)
-            elif i == 20:
+                wx.CallLater(1500, step, 120)
+            elif i == 120:
                 screen("14-settings-voiceid.png")
                 print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
                 import faulthandler
