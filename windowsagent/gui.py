@@ -1216,7 +1216,15 @@ class AgentApp(wx.App, App09):
             note = f"✓ Update ho gaya: {APP_NAME} {last.get('from', '?')} se {VERSION}"
             if self.tray:
                 self.tray.update_note = note
-                wx.CallLater(3000, self.tray.notify, APP_NAME, note)
+
+                def quiet_then_notify():  # 0.9: no balloon during a test on his calendar or a full-screen app
+                    try:
+                        busy = self.update_quiet_reason()
+                    except Exception:  # noqa: BLE001
+                        busy = ""
+                    if not busy:
+                        wx.CallAfter(self.tray.notify, APP_NAME, note)
+                wx.CallLater(3000, lambda: threading.Thread(target=quiet_then_notify, daemon=True).start())
             self.log("system", note)
         self.settings._set("last_update", None)
 
@@ -1753,10 +1761,10 @@ class AgentApp(wx.App, App09):
 
     def show_chat(self, from_hotkey: bool = False):
         if self.web:  # 0.9: the main window is the calm blue Home (Settings from its ⚙); 0.7.0: Settings
-            if self.settings.home_view:
+            if self.settings.home_view and self.settings.onboarded:
                 self.open_home()
             else:
-                self.open_settings("history")
+                self.open_settings("history")  # first start: the setup steps come first
             return
         # Opened with the hotkey from another app: "this"/"here" in the next task means that app.
         self.from_hotkey = from_hotkey and W.root(W.foreground()) != W.root(self.frame.GetHandle())

@@ -110,6 +110,6 @@ except Exception as ex:  # noqa: BLE001
 for p in procs():
     subprocess.run(["taskkill", "/F", "/PID", str(p["ProcessId"])], capture_output=True)
 ok = (res["version"] != start_version and res["processes_after_update"] == 1 and res["processes_now"] == 1
-      and bool(visible))
+      and len(visible) == 1)  # 0.9: one window, not the setup steps and the Home side by side
 print("RESTART OK" if ok else "RESTART PROBLEM")
 sys.exit(0 if ok else 1)
