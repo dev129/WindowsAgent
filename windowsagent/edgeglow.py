@@ -168,7 +168,15 @@ class _Strip:  # pragma: no cover - Windows
                               style=wx.FRAME_NO_TASKBAR | wx.STAY_ON_TOP | wx.BORDER_NONE | wx.FRAME_TOOL_WINDOW)
         self.hwnd = self.frame.GetHandle()
         u = self.user32 = ctypes.WinDLL("user32", use_last_error=True)
-        self.gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        g = self.gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        # 64-bit handles: every GDI call needs pointer-sized argument types
+        g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        g.DeleteObject.restype = wintypes.BOOL
+        g.DeleteDC.argtypes = [wintypes.HDC]
+        g.DeleteDC.restype = wintypes.BOOL
+        g.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        g.SelectObject.restype = wintypes.HGDIOBJ
+        u.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
         u.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
         ex = u.GetWindowLongW(self.hwnd, -20)

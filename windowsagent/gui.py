@@ -1762,7 +1762,10 @@ class AgentApp(wx.App):
             except Exception:  # noqa: BLE001 - not registered in this UI
                 pass
         if self.glow:
-            self.glow.destroy()
+            try:
+                self.glow.destroy()
+            except Exception:  # noqa: BLE001 - never block Quit on the decoration
+                pass
         if self.tray:
             self.tray.RemoveIcon()
             self.tray.Destroy()
