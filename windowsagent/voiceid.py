@@ -14,7 +14,7 @@ from pathlib import Path
 
 SR = 16000
 STRICTNESS = {"normal": 0.32, "strict": 0.45}  # cosine thresholds; tuned on Windows CI, see voiceid_check.py
-MIN_SECONDS = 0.6
+MIN_SECONDS = 0.35  # "hi rovy" is ~0.6-0.9 s; SAPI cuts the clip tight
 
 
 def _np():
@@ -103,7 +103,7 @@ def resample(a, rate: int):
     return np.interp(np.linspace(0, len(a) - 1, n), np.arange(len(a)), a).astype(np.float32)
 
 
-def trim_silence(a, frame: int = 320, keep: float = 0.15):
+def trim_silence(a, frame: int = 320, keep: float = 0.08):
     """Drops quiet edges (below 15% of the loudest 20 ms) so the print is of speech, not room noise."""
     np = _np()
     if len(a) < frame * 3:
@@ -113,7 +113,7 @@ def trim_silence(a, frame: int = 320, keep: float = 0.15):
     loud = np.where(e > keep * e.max())[0]
     if len(loud) == 0:
         return a
-    s, t = max(0, loud[0] - 2), min(n, loud[-1] + 3)
+    s, t = max(0, loud[0] - 4), min(n, loud[-1] + 5)
     return a[s * frame: t * frame]
 
 

@@ -37,7 +37,8 @@ time.sleep(3)
 from windowsagent.config import Settings, app_dir  # noqa: E402
 
 st = Settings(app_dir())
-st.ui_style = "glass" if mode == "glass" else "solid"
+st.ui_style = "glass" if mode in ("glass", "safe") else "solid"
+st.safe_drawing = mode == "safe"  # 0.9 CI: the fallback for a window that draws black (no GPU drawing)
 st.theme = "dark"
 if mode == "glass":
     os.environ["ROVY_NO_BLUR"] = "1"
@@ -49,6 +50,10 @@ try:
     main()
 finally:
     bg.kill()
+for log in ("errors.log", "crash.log", "webui-error.log"):
+    f = Path(os.environ["APPDATA"]) / "Rovy" / log
+    if f.exists():
+        print(f"---- {log}\n" + f.read_text("utf-8", "replace")[-4000:])
 shots = sorted(p.name for p in (out / mode).glob("*.png"))
 print("screenshots:", mode, shots)
 lnk = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Rovy.lnk"

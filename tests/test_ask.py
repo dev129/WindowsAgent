@@ -135,3 +135,32 @@ def test_gemini_grounded_parse():
     f = A.gemini_grounded(post, lambda: "gemini-helium", lambda: "AIzaX")
     assert f("sys", "q") == ("Jawab", ["isro.gov.in"])
     assert sent["tools"] == [{"google_search": {}}]
+
+
+LITE = """<table><tr><td><a rel="nofollow" href="https://en.wikipedia.org/wiki/Canberra" class='result-link'>Canberra - Wikipedia</a></td></tr>
+<tr><td class='result-snippet'>Canberra is the <b>capital</b> of Australia.</td></tr>
+<tr><td><a rel="nofollow" href="https://www.britannica.com/place/Canberra" class='result-link'>Canberra | Britannica</a></td></tr></table>"""
+
+
+def test_search_falls_back_to_lite_then_raises():
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        return (202, "", "") if "html.duck" in url else (200, "text/html", LITE)
+    hits = A.web_search("capital", get=get)
+    assert [h.url for h in hits] == ["https://en.wikipedia.org/wiki/Canberra", "https://www.britannica.com/place/Canberra"]
+    assert hits[0].snippet == "Canberra is the capital of Australia."
+    with pytest.raises(ApiError):
+        A.web_search("capital", get=lambda u: (202, "", ""))
+
+
+def test_blocked_search_moves_to_gemini():
+    seen = []
+    script = [openai_reply(calls=[("web_search", {"query": "x"})]), openai_reply(content="should not be used")]
+
+    def blocked(q):
+        raise ApiError(202, "search_failed", "web search failed (202/202)")
+    asker = A.Asker(nvidia(script, seen), lambda s, q: ("Gemini answer", []), None, search=blocked)
+    a = asker.answer("latest news?")
+    assert a.by == "Gemini" and a.notes == ["NVIDIA: web search blocked"]

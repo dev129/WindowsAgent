@@ -1240,6 +1240,17 @@ class AgentApp(wx.App, App09):
             ImageGrab.grab(all_screens=True, include_layered_windows=True).save(out / name)
 
         def step(i=0):
+            """0.9: a failing step prints its traceback and ends the run (no silent 8-minute timeout)."""
+            try:
+                step_body(i)
+            except Exception:  # noqa: BLE001
+                err = traceback.format_exc()
+                print(f"SHOT STEP {i} FAILED\n{err}", flush=True)
+                info.setdefault("errors", []).append(f"step {i}: {err.strip().splitlines()[-1]}")
+                print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
+                self.quit()
+
+        def step_body(i=0):
             if i == 0:
                 # real keys: Alt+Space -> hotkey -> bar; then typing goes into the page; Enter -> instant reply
                 W.press_combo("alt+space")
@@ -1423,7 +1434,7 @@ class AgentApp(wx.App, App09):
                 wx.CallLater(1500, step, 20)
             elif i == 20:
                 screen("14-settings-voiceid.png")
-                print("SHOTS_INFO", json.dumps(info, default=str))
+                print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
                 self.quit()
         step()
 

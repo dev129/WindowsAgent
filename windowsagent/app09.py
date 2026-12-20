@@ -524,7 +524,8 @@ class App09:
         threading.Thread(target=work, name="voiceid", daemon=True).start()
 
     def _record_seconds(self, secs: float):
-        import numpy as np  # extras
+        EX.activate(app_dir())  # sounddevice's rec() needs numpy, which comes with the extras
+        import numpy as np
         import sounddevice as sd
         data = sd.rec(int(secs * 16000), samplerate=16000, channels=1, dtype="float32")
         sd.wait()

@@ -35,7 +35,7 @@ VOICE_ID = (
     # WeSpeaker ResNet34-LM (VoxCeleb2), CC-BY-4.0, https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM
     Extra("voxceleb_resnet34_LM.onnx",
           "https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/main/voxceleb_resnet34_LM.onnx",
-          "MODEL_SHA256", 26530309, "file"),
+          "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068", 26530309, "file"),
 )
 
 

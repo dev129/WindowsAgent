@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,20 +18,12 @@ from windowsagent import extras as EX  # noqa: E402
 
 app = Path(tempfile.mkdtemp(prefix="rovy-vid-"))
 t0 = time.time()
-EX.install(app, EX.VOICE_ID[:2])
-print("WHEELS OK", round(time.time() - t0, 1), "s")
+EX.install(app)  # the real path: all three files, pinned size + SHA-256
+print("EXTRAS OK", round(time.time() - t0, 1), "s", EX.installed(app))
 EX.activate(app)
-m = EX.VOICE_ID[2]
-dest = EX.model_path(app, m.name)
-dest.parent.mkdir(parents=True, exist_ok=True)
-with urllib.request.urlopen(m.url, timeout=120) as r:
-    data = r.read()
-dest.write_bytes(data)
-sha = hashlib.sha256(data).hexdigest()
-print("MODEL", len(data), sha)
-assert len(data) == m.size, "model size changed"
-if m.sha256 != "MODEL_SHA256":
-    assert sha == m.sha256, "model checksum changed"
+dest = EX.model_path(app, EX.VOICE_ID[2].name)
+print("MODEL", dest.stat().st_size, hashlib.sha256(dest.read_bytes()).hexdigest())
+assert EX.installed(app)
 
 from windowsagent import voiceid as V  # noqa: E402  (needs numpy from the extras)
 
@@ -112,5 +103,10 @@ if saved_wav and Path(saved_wav).exists():
 res["wake_other"] = round(V.cosine(enrolled, emb.embed(V.read_wav(say(B, "hi rovy", "bwake.wav")))), 3)
 print("VOICEID", json.dumps(res))
 assert min(same) > max(diff), "same voice must score above the other voice"
+assert isinstance(res.get("wake_same"), float), "the saved wake word audio must be long enough to check"
+assert res["wake_same"] > res["wake_other"], "wake word: same voice must score above the other voice"
+for name, th in V.STRICTNESS.items():
+    print("THRESHOLD", name, th, "same passes:", all(x >= th for x in same), "wake same passes:", res["wake_same"] >= th,
+          "others blocked:", all(x < th for x in diff) and res["wake_other"] < th)
 assert bool(heard), "wake.ps1 did not hear 'hi rovy' from the WAV"
 print("VOICEID CHECK OK")

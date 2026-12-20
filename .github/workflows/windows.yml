@@ -26,11 +26,12 @@ jobs:
       - name: Voice ID (download extras, Windows voices, wake.ps1 audio)
         timeout-minutes: 8
         run: python tests/voiceid_check.py
-      - name: UI screenshots + Start menu shortcut
-        timeout-minutes: 8
+      - name: UI screenshots + Start menu shortcut (glass, solid, safe drawing)
+        timeout-minutes: 14
         run: |
           python tests/ui_shots.py shots glass
           python tests/ui_shots.py shots solid
+          python tests/ui_shots.py shots safe
       - name: Print screenshots (base64, for review without artifact download)
         if: always()
         run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.parent.name+'-'+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').rglob('*.png'))]"

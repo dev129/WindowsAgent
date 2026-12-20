@@ -132,12 +132,42 @@ def parse_ddg(page: str, limit: int = 5) -> list[Hit]:
     return hits
 
 
+_LITE = re.compile(r"""<a[^>]+href=["']([^"']+)["'][^>]*class=["']result-link["'][^>]*>(.*?)</a>(.*?)(?=<a[^>]*result-link|$)""", re.S)
+_LITE_SNIP = re.compile(r"""class=["']result-snippet["'][^>]*>(.*?)</td>""", re.S)
+
+
+def parse_ddg_lite(page: str, limit: int = 5) -> list[Hit]:
+    hits: list[Hit] = []
+    for href, title, rest in _LITE.findall(page or ""):
+        url = html.unescape(href)
+        if url.startswith("//"):
+            url = "https:" + url
+        q = urllib.parse.urlparse(url)
+        if "duckduckgo.com" in (q.hostname or "") and q.path.startswith("/l/"):
+            url = urllib.parse.parse_qs(q.query).get("uddg", [""])[0]
+        if not url.startswith("http") or "duckduckgo.com/y.js" in url:
+            continue
+        sn = _LITE_SNIP.search(rest)
+        hits.append(Hit(_clean(title), url, _clean(sn.group(1)) if sn else ""))
+        if len(hits) >= limit:
+            break
+    return hits
+
+
 def web_search(query: str, get: Callable = http_get, limit: int = 5) -> list[Hit]:
-    url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query, "kl": "in-en"})
-    code, _, text = get(url)
-    if code != 200:
-        raise ApiError(code, "search_failed", f"web search failed ({code})")
-    return parse_ddg(text, limit)
+    """DuckDuckGo's HTML page, then its lite page. DuckDuckGo sometimes answers 202 (a "are you a
+    bot" page) to automated searches; then the caller moves on to Gemini with Google Search."""
+    q = urllib.parse.urlencode({"q": query, "kl": "in-en"})
+    codes = []
+    for url, parse in (("https://html.duckduckgo.com/html/?" + q, parse_ddg),
+                       ("https://lite.duckduckgo.com/lite/?" + q, parse_ddg_lite)):
+        code, _, text = get(url)
+        codes.append(code)
+        if code == 200:
+            hits = parse(text, limit)
+            if hits:
+                return hits
+    raise ApiError(codes[-1], "search_failed", f"web search failed ({'/'.join(map(str, codes))})")
 
 
 def page_text(raw: str, limit: int = 6000) -> str:
@@ -187,6 +217,7 @@ class Asker:
         self.language, self.custom = language, custom
         self.search, self.get, self.today = search, get, today
         self._cancel = False
+        self._search_down = False
 
     def cancel(self) -> None:
         self._cancel = True
@@ -256,6 +287,9 @@ class Asker:
             results = []
             for c in calls[:3]:
                 results.append(self._run_tool(c, seen, used))
+            if self._search_down and not seen:
+                # search is blocked (or offline): let Gemini answer with Google Search instead
+                raise ApiError(0, "search_down", "web search not available")
             msgs.append({"role": "user", "content": results})
         raise ApiError(0, "too_many_steps", "too many search steps")
 
@@ -264,7 +298,11 @@ class Asker:
         try:
             if name == "web_search":
                 query = secrets_mask.mask_text(str(inp.get("query") or ""))[:200]
-                hits = self.search(query)
+                try:
+                    hits = self.search(query)
+                except ApiError:
+                    self._search_down = True
+                    raise
                 for h in hits:
                     seen[h.url] = h
                 out = "\n".join(f"{i + 1}. {h.title}\n   {h.url}\n   {h.snippet}" for i, h in enumerate(hits))
@@ -294,6 +332,8 @@ def short_reason(e: ApiError) -> str:
         return "key rejected"
     if e.status == 429:
         return "limit reached"
+    if e.type == "search_down":
+        return "web search blocked"
     if e.status == 0:
         return "not reachable" if e.type == "connection_error" else str(e)[:80]
     return f"error {e.status}"
