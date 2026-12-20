@@ -94,6 +94,11 @@ class App09:
             return "working"
         if self.asking:
             return "thinking"
+        try:
+            if p.IsShown() and getattr(p, "mode", "") in ("working", "thinking"):
+                return p.mode  # the bar says Rovy is busy (e.g. just before the task thread starts)
+        except RuntimeError:
+            pass
         return "ready"
 
     def home_state(self, full: bool = False) -> dict:

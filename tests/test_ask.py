@@ -164,3 +164,9 @@ def test_blocked_search_moves_to_gemini():
     asker = A.Asker(nvidia(script, seen), lambda s, q: ("Gemini answer", []), None, search=blocked)
     a = asker.answer("latest news?")
     assert a.by == "Gemini" and a.notes == ["NVIDIA: web search blocked"]
+
+
+def test_no_models_says_add_a_key():
+    with pytest.raises(ApiError) as e:
+        A.Asker(None, None, None).answer("what is ram?")
+    assert "API key" in str(e.value)

@@ -1416,6 +1416,7 @@ class AgentApp(wx.App, App09):
                 self.settings.theme = "dark"
                 self.refresh_look()
                 self.home_win.Destroy()
+                self.home_win = None
                 self.settings.mini_orb = True
                 self.pill.task("downloads mein purani zip files dhundo")
                 self.pill.text = "Downloads folder padh raha hoon…"

@@ -265,7 +265,9 @@ class Asker:
                 raise
             except ApiError as e:
                 notes.append(f"Ollama: {short_reason(e)}")
-        raise ApiError(0, "all_failed", "Koi model jawab nahi de paaya. " + "; ".join(notes))
+        if not notes:
+            raise ApiError(0, "no_api_key", "Jawab ke liye Settings mein Gemini (ya NVIDIA) API key daalo.")
+        raise ApiError(0, "all_failed", "Koi model jawab nahi de paaya: " + "; ".join(notes))
 
     def _tool_loop(self, client: LlmClient, q: str) -> Answer:
         msgs: list[dict] = [{"role": "user", "content": [{"type": "text", "text": q}]}]
