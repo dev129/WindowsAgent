@@ -1,0 +1,24 @@
+<div class="desktop">
+  <div class="win" style="left:70px;top:70px;width:760px;height:600px">
+    <div class="bar"><span class="tab">Placement drive 2027 – Notes</span><span class="url">docs.example.com/placement-2027</span></div>
+    <div class="page"><h1>Placement drive 2027</h1>
+      <p>Round 1 is an online test with aptitude, DSA and a short ML section. Shortlisted students get a technical interview the same week.</p>
+      <div class="hero"></div>
+      <p>Prepare: arrays, graphs, DP, CNN basics, one project you can explain end to end.</p>
+      <div class="row"><div class="card"></div><div class="card"></div><div class="card"></div></div></div>
+  </div>
+  <div class="win code" style="left:760px;top:150px;width:560px;height:470px">
+    <div class="bar">agent.py — Rovy</div>
+<pre><span class="k">def</span> <span class="f">run_task</span>(request):
+    <span class="c"># plan → act → check, with safety gate</span>
+    plan = model.<span class="f">plan</span>(request)
+    <span class="k">for</span> step <span class="k">in</span> plan:
+        <span class="k">if</span> safety.<span class="f">needs_ok</span>(step):
+            gate.<span class="f">ask</span>(step)
+        result = tools.<span class="f">run</span>(step)
+        log.<span class="f">add</span>(step, result)
+    <span class="k">return</span> <span class="s">"done"</span></pre>
+  </div>
+  <div class="taskbar"><i></i><i></i><i></i><i class="app"></i><i></i><i></i>
+    <div class="clock">11:48 PM<br>19-12-2026</div></div>
+</div>

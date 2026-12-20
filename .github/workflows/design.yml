@@ -12,7 +12,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Render mockups with headless Edge
-        run: python design/render.py shots
+        run: python design/render.py shots v07
       - name: Glass probe (pywebview + WebView2 + blur)
         if: always()
         timeout-minutes: 6

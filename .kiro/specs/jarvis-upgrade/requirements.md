@@ -184,3 +184,25 @@ Studio, pasted by him into Settings). Everything that runs locally must be light
 ### Requirement 23: winget (his ask: "winget upgrade --all")
 1. A per-user installer with a fixed product code and winget manifests shall be prepared and validated; the public submission waits for his yes.
 2. The built-in updater shall keep the installed version that winget sees in sync.
+
+## 0.7.0 (his asks, 20 Dec 2026 ~9:07-9:15 AM IST)
+His words: "version number bhi add kar dena ... small thin overlaying layers jaisa google assistant mein ... type to search ka option ho jo alt space se ... desktop app ka dialog box settings panel hoga, uske pass system access hoga"; answers: "I want thinstrip covering the screen edges, power toys hai nahi mere pass, and sirf type bar chahiye mujhe, voice assistant on 'hi rovy' hee activate hoga"; "Main window is only settings, haan system access rahega with admin permission, file ko delete karna, powershell ya cmd mein command execute karna, ya koi bhi aisa kaam hai jo system core affect karega would require admin access, we need to keep human in the loop for it".
+
+### Requirement 24: Version
+1. The version shall show in the Settings window header and the tray tooltip, with update status.
+
+### Requirement 25: Edge glow
+1. While Rovy listens, thinks, speaks or works, a thin glowing strip shall run along all four screen edges; it never takes clicks and is hidden from screenshots Rovy sends to the AI. It turns off in Fast (solid) style if he chooses.
+
+### Requirement 26: Alt+Space type bar
+1. Alt+Space (replacing Windows' window menu) shall open a type-only bar at the top center; Enter sends the text to Rovy; Esc closes it. No mic in the bar.
+2. Rovy's answer and the running steps shall show under the bar (there is no chat panel any more); the last answers stay in a History page in Settings.
+3. Voice starts only from the wake word ("hi rovy" and "hey rovy").
+
+### Requirement 27: Settings is the main window
+1. Opening Rovy (Start menu, tray click) shall open the Settings window; the chat panel is removed.
+
+### Requirement 28: System access, human in the loop
+1. Rovy may read files, list folders and open apps without asking.
+2. Deleting files, running PowerShell or cmd commands, and anything that changes the system (installs, services, registry, Windows settings) shall first show an Allow card with the exact command or path; after his Allow, the action runs elevated through Windows' own admin (UAC) prompt, which he approves himself. Deny or no answer = nothing runs.
+3. Deleted files go to the Recycle Bin. Logins, passwords, OTPs and payments stay his as before.

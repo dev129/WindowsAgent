@@ -5,3 +5,4 @@ settings.json
 *.log
 build/out/
 design/mockups/_build/
+design/v07/_build/
