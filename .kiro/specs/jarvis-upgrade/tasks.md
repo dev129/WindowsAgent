@@ -79,4 +79,5 @@
 - [x] 36. Alt+Space type bar in the pill, Host replaces the chat panel, wake-word-only voice (_Req 26, 27_)
 - [x] 37. sysaccess.py + list_files / delete_files / run_command with admin Allow + UAC, Recycle Bin, refusals (_Req 28_)
 - [x] 38. Wake words "hi rovy, hey rovy, ok rovy" (schema 7), voice on by default
-- [ ] 39. Windows CI: tests, admin path, screenshots, real Alt+Space; then publish dist/latest.json 0.7.0
+- [x] 39. Windows CI: tests, admin path, screenshots, real Alt+Space; upgrade from 0.5.0 and 0.6.0; installer; published dist/latest.json 0.7.0
+- [x] 40. His extra asks: Blob buddy icon (B), anime.js mascot, first-start language/mic/screen, '–' minimises, installer asks desktop shortcut, Settings in English (UK)
