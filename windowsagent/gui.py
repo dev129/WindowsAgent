@@ -922,6 +922,9 @@ class AgentApp(wx.App, App09):
             self.tray = Tray(self)
         except Exception:  # noqa: BLE001 - no tray: closing the window still keeps Rovy running
             self.tray = None
+        self.init09()  # before any window opens or anything logs (0.9 restart test)
+        self.instant.weather = self.weather_reply  # 0.9: "aaj ka mausam" answers right here
+        self.instant.brief = self.brief_text
         self.fg_timer = wx.Timer()
         self.fg_timer.Bind(wx.EVT_TIMER, lambda e: self._tick())
         self.fg_timer.Start(400)
@@ -951,9 +954,6 @@ class AgentApp(wx.App, App09):
         threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
         if self.shots_dir:
             wx.CallLater(4000, self._take_shots)
-        self.init09()
-        self.instant.weather = self.weather_reply  # 0.9: "aaj ka mausam" answers right here
-        self.instant.brief = self.brief_text
         self.voice.apply_settings()
         self.reminder_service.start()
         if self.settings.auto_update and not self.shots_dir:

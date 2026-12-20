@@ -21,6 +21,25 @@ STATE_WORDS = {"ready": "READY", "listening": "LISTENING", "thinking": "THINKING
 
 
 class App09:
+    # Safe defaults: OnInit logs (e.g. "updated to 0.9") before init09() runs, and on_message,
+    # home_line and _tick may be reached that early. A missing one crashed 0.9 right after an update
+    # on the restart test (20 Dec); these keep every early call harmless.
+    home_win = None
+    orb_win = None
+    asking = False
+    asker = None
+    tg_reply = None
+    telegram = None
+    cursor = None
+    voiceid = None
+    sampler = None
+    weather = None
+    weather_line = ""
+    weather_at = 0.0
+    _sys: dict = {}
+    _sys_at = 0.0
+    _home_mode = ""
+
     # ------------------------------------------------------------------ setup (called from OnInit)
     def init09(self):
         from .sysstats import Sampler
@@ -124,7 +143,7 @@ class App09:
         if st.plain_answers and st.api_key("nvidia"):
             rows.append(["Questions", "NVIDIA, then Gemini"])
         ears = (f'"{st.wake_phrases[0]}"' if st.voice_on else "wake word off")
-        if st.voiceid_on and self.voiceid.ready():
+        if st.voiceid_on and self.voiceid is not None and self.voiceid.ready():
             ears += " · Voice ID on"
         rows.append(["Ears", ears])
         if st.telegram_on:
@@ -142,6 +161,8 @@ class App09:
 
     def tick09(self):
         """Every 400 ms from AgentApp._tick: keep the Home and the orb in step with what Rovy does."""
+        if self.sampler is None:
+            return  # init09() hasn't run yet
         mode = self.ui_mode()
         now = time.monotonic()
         home = None
@@ -272,7 +293,7 @@ class App09:
             self.voice.follow_up()
 
     def stop_ask(self) -> bool:
-        if self.asking and self.asker is not None:
+        if self.asking and self.asker is not None:  # (class defaults keep this safe before init09)
             self.asker.cancel()
             return True
         return False
@@ -324,6 +345,8 @@ class App09:
         threading.Thread(target=work, name="weather", daemon=True).start()
 
     def weather_reply(self) -> str:
+        if self.weather is None:
+            return "Mausam abhi taiyaar nahi, ek second baad poochho."
         try:
             line = self.weather.now().line()
             self.weather_line, self.weather_at = line, time.monotonic()
@@ -476,7 +499,7 @@ class App09:
     # ------------------------------------------------------------------ Voice ID
     def _voice_check(self):
         """VoiceController asks this when the wake listener starts: a check function, or None (off)."""
-        if not self.settings.voiceid_on or not self.voiceid.ready():
+        if self.voiceid is None or not self.settings.voiceid_on or not self.voiceid.ready():
             return None
         from pathlib import Path
 
@@ -488,6 +511,8 @@ class App09:
         return check
 
     def voiceid_status(self) -> str:
+        if self.voiceid is None:
+            return ""
         if not EX.installed(app_dir()):
             return "Not set up. Set up downloads ~56 MB once (numpy, onnxruntime, the voice model)."
         if not self.voiceid.store.exists():
