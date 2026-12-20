@@ -7,7 +7,8 @@ Publisher: dev129
 PublisherUrl: https://github.com/dev129
 PackageName: Rovy
 PackageUrl: https://github.com/dev129/WindowsAgent
-License: Proprietary
+License: MIT
+LicenseUrl: https://github.com/dev129/WindowsAgent/blob/main/LICENSE
 ShortDescription: Hinglish voice assistant that works your Windows laptop (Gemini).
 Description: Rovy listens in Hinglish, opens and arranges apps, reads and fills pages, manages Google Calendar and reminders, and asks before anything risky. Logins, passwords, OTPs and payments always stay with you.
 Tags:
