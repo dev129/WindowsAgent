@@ -4,7 +4,7 @@
     "sounddevice"
   ],
   "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/Rovy-app-0.7.2.zip",
-  "sha256": "63c43ea7dfd6a3b7e80e67c446ebf003b14b55a1eb7a41ab13d6f26396adaabb",
+  "sha256": "36dd942e875e704cc27667f59af1cbcc348979431ee19603d8712ff5b0e8e176",
   "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/Rovy-0.7.2-portable.zip",
-  "portable_sha256": "063f625bc9b4cefc0ca0e7fb89c4ac7645591991b38eb49285f84dab1bc186ac"
+  "portable_sha256": "74a0ee03d3b7c7eb52ef0d2e6d2afd50bd02c6e170269f4c39eee47eb59fd767"
 }

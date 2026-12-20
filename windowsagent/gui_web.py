@@ -222,6 +222,7 @@ class PillFrame(WebFrame):
         self.answer = ""      # the last answer, shown under the bar / pill
         self.error = False
         self._hide_call = None
+        self.dismissed = False  # he pressed ✕: stay hidden until he calls Rovy again (or an Allow card)
         self.Bind(wx.EVT_ACTIVATE, self._on_activate)
 
     def on_action(self, m):
@@ -240,11 +241,30 @@ class PillFrame(WebFrame):
         if a == "hide_bar":
             self.close_bar()
             return
+        if a == "close":  # 0.7.2 ✕: hide now; a running task carries on (the edge glow shows it)
+            self.dismiss()
+            return
         super().on_action(m)
+
+    def dismiss(self):
+        self._cancel_hide()
+        self.bar = False
+        if self.app.loop.running or self.wait:
+            self.dismissed = True
+            self.Hide()
+            self.app.glow_for(self)
+        else:
+            self.dismissed = False
+            self.finish()
+        try:
+            self.app.speaker.stop()
+        except Exception:  # noqa: BLE001
+            pass
 
     # --- Alt+Space type bar
     def open_bar(self):
         self._cancel_hide()
+        self.dismissed = False
         if not self.bar:
             self.bar = True
             if not (self.app.loop.running or self.wait):
@@ -317,7 +337,8 @@ class PillFrame(WebFrame):
                                             "answer": self.answer, "error": self.error, "focus": focus,
                                             "set_input": set_input}})
         self._place()
-        self.show_quiet()
+        if not self.dismissed or self.wait:
+            self.show_quiet()
         self.app.glow_for(self)
 
     # API used by AgentApp (old StatusPill had set_text/Hide/avoid)
@@ -330,6 +351,8 @@ class PillFrame(WebFrame):
         mode = WU.pill_mode(UT.voice_state(status))
         if mode == "done" and self.app.loop.running:
             mode = "working"
+        if mode == "listening":
+            self.dismissed = False  # he called Rovy
         if mode == "listening" and self.mode != "listening":
             self.text = ""  # a new turn: clear the last transcript
         self.mode, self.title = mode, f"{APP_NAME} · {status.rstrip('.…')}"
@@ -349,6 +372,7 @@ class PillFrame(WebFrame):
 
     def task(self, text: str):
         self._cancel_hide()
+        self.dismissed = False
         self.steps, self.wait, self.answer, self.error = [], None, "", False
         self.mode, self.title, self.text = "working", f"{APP_NAME} · kaam chalu (Ctrl+Alt+Q = roko)", text
         self._push()
@@ -368,6 +392,7 @@ class PillFrame(WebFrame):
 
     def finish(self):
         self._cancel_hide()
+        self.dismissed = False
         self.steps, self.wait, self.mode, self.bar = [], None, "done", False
         self.answer, self.error = "", False
         self.Hide()

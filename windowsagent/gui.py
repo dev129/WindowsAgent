@@ -867,7 +867,7 @@ class AgentApp(wx.App):
         self.gemini_voice = V.GeminiVoice(lambda: self.settings.api_key("gemini"), lambda: self.settings.voice_model,
                                           lambda: self.settings.tts_model, lambda: self.settings.tts_voice)
         self.speaker = V.Speaker(self.gemini_voice, lambda: self.settings.voice_replies,
-                                 log=lambda t: wx.CallAfter(self.log, "system", t))
+                                 log=lambda t: wx.CallAfter(self.note_recent, "system", t))  # 0.7.2: notes, not popups
         self.voice = V.VoiceController(self.settings, self.gemini_voice, self.speaker,
                                        on_text=lambda t: wx.CallAfter(self.submit, t, True),
                                        on_stop=lambda: wx.CallAfter(self.stop, "Stopped by voice"),
@@ -1045,9 +1045,10 @@ class AgentApp(wx.App):
         elif kind == "agent":
             self.pill.show_answer(text)
         elif kind == "error":
-            self.pill.show_answer(text, error=True)
-            if self.tray and not self.pill.IsShown():
-                self.tray.notify(APP_NAME, text[:200])
+            if self.user_turn():
+                self.pill.show_answer(text, error=True)
+            elif self.tray:  # 0.7.2: a background error (MCP, wake word) never pops Rovy open
+                self.tray.set_tip("Kuch dikkat hai: tray > Diagnose")
         elif kind == "system":
             if self.settings_win:
                 try:
@@ -1055,8 +1056,18 @@ class AgentApp(wx.App):
                     return
                 except RuntimeError:
                     self.settings_win = None
-            if self.pill.bar and not self.loop.running:
-                self.pill.show_answer(text)
+            if self.pill.bar and not self.loop.running and not self.pill.answer:
+                self.pill.show_answer(text)  # never over the answer he is reading
+
+    def user_turn(self) -> bool:
+        """Is he using Rovy right now (a task, the bar, a voice turn)? Only then may Rovy show itself."""
+        p = self.pill
+        try:
+            shown = p.IsShown()
+        except RuntimeError:
+            shown = False
+        return bool(self.loop.running or p.bar or p.wait or (shown and not getattr(p, "dismissed", False))
+                    or self.voice.listening.is_set())
 
     def say_ui(self, text: str):
         """A short reply to him wherever he's looking (bar / pill, or the chat in the old UI)."""

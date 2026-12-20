@@ -189,3 +189,11 @@ body.compact .ph .t div { white-space: normal; display: -webkit-box; -webkit-lin
 body.compact #steps { padding: 0 4px; font-size: 12.5px; }
 body.compact #pans { padding: 0 4px 2px !important; font-size: 13.5px; max-height: 130px; }
 body.compact #pstop { align-self: center; }
+
+/* 0.7.2 ✕ on the pill (hidden while an Allow card waits for an answer) */
+#pill { position: relative; }
+.pclose { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(127,127,127,.18); color: var(--muted);
+  font-size: 13px; line-height: 26px; cursor: pointer; padding: 0; }
+.pclose:hover { background: rgba(250,82,82,.35); color: #fff; }
+body.compact .pclose { position: absolute; top: 8px; right: 10px; }
+body.waitcard .pclose { display: none; }

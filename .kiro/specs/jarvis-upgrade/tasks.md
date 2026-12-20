@@ -92,3 +92,4 @@
 - [x] 47. Black window: tint under the blur, no glass on battery saver, "Safe drawing" setting, bar page ping/pong and auto re-create
 - [x] 48. Smaller bar (440 wide, 300 max), compact talking blob in the middle (320 wide), mouth moves while replies are spoken; stop reasons spoken
 - [x] 49. Update race: a restarting old Rovy that answers the open request and then quits no longer leaves no Rovy running
+- [x] 50. ✕ on the pill (hidden only while an Allow card waits); Rovy never pops up by itself: background errors go to the tray tip and Diagnose, the speaker's notes never replace an answer

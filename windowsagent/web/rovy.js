@@ -146,6 +146,7 @@ function setPill(p) {
   BAR = !!p.bar;
   b.classList.toggle("bar", BAR);
   b.classList.toggle("compact", !!p.compact);
+  b.classList.toggle("waitcard", !!p.wait);
   $("porb").classList.toggle("live", p.mode === "listening" || p.mode === "speaking");
   buddyMood(PB, MOODS[p.mode] || "idle");
   $("ptitle").textContent = p.title || "Rovy";
@@ -408,6 +409,7 @@ if (VIEW === "pill") {
   PB = makeBuddy($("porb")); buddyBlink(PB); buddyMood(PB, "idle");
   wave();
   $("pstop").onclick = () => send({ a: "stop" });
+  $("pclose").onclick = () => send({ a: "close" });  // 0.7.2: always a way to make it go away
   $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); barSubmit(); } });
 }
 if (VIEW === "settings") {

@@ -277,3 +277,17 @@ def test_page_compact_pill_and_ping():
     assert 'case "ping": send({ a: "pong" })' in js and 'toggle("compact"' in js
     assert "body.compact .ph { flex-direction: column" in css and "max-height: 170px" in css
     assert 'mood === "talking"' in js and "b.mouth" in js  # the mouth opens and closes while Rovy speaks
+
+
+def test_pill_has_close_button():
+    web = Path(__file__).resolve().parents[1] / "windowsagent" / "web"
+    html, js, css = ((web / n).read_text("utf-8") for n in ("rovy.html", "rovy.js", "rovy.css"))
+    assert 'id="pclose"' in html and 'send({ a: "close" })' in js
+    assert "body.waitcard .pclose { display: none; }" in css  # an Allow card must be answered, not hidden
+
+
+def test_background_messages_do_not_pop_rovy():
+    src = (Path(__file__).resolve().parents[1] / "windowsagent" / "gui.py").read_text("utf-8")
+    assert "if self.user_turn():" in src  # errors show only while he is using Rovy
+    assert 'wx.CallAfter(self.note_recent, "system", t)' in src  # the speaker's notes never replace an answer
+    assert "and not self.pill.answer:" in src
