@@ -1,4 +1,4 @@
-# Rovy 0.7.2 (formerly WindowsAgent)
+# Rovy 0.8.0 (formerly WindowsAgent)
 
 A Hinglish voice assistant **and** a Pilot that drives your Windows laptop, in one app.
 Say "Hi Rovy" (or press Alt+Space and type), and it does the work: opens apps, reads the window through
@@ -16,6 +16,7 @@ Spec (cc-sdd): [.kiro/specs/jarvis-upgrade](.kiro/specs/jarvis-upgrade).
 | Edge glow (0.7.0): thin glowing strip round the screen while Rovy works, amber while it waits for your Allow | Google Assistant | 4 click-through layered windows, per-pixel alpha |
 | System access (0.7.0): read folders freely; delete files (Recycle Bin) and run PowerShell/cmd only after your Allow **and** Windows' own admin prompt; system folders and security-weakening commands refused | his ask: human in the loop | ShellExecuteEx "runas" (UAC) |
 | Diagnose (0.7.2): tray > Diagnose or "kya dikkat hai" checks key, model, quota, internet, Calendar, MCP, mic and why the last task stopped; Copy report (keys masked). Crashes are written to `%APPDATA%\Rovy` | his ask | faulthandler + excepthooks |
+| Flow-style bar (0.8.0): Alt+Space, type: apps, settings and files as you type ("vsc" = VS Code), Enter opens, Tab asks Rovy, `=` calculator, `g`/`yt` web, `f` files, `>` command (Allow + admin) | Flow Launcher (MIT), re-written in Python | Start menu + Windows Search index |
 | Glass UI (0.6.0): top pill with waveform / steps / Allow card, glass chat panel, glass settings; Fast (solid) look and auto-solid on battery | Skydive look | Edge WebView2 in wx frames + Windows blur |
 | Runs in the tray (0.6.0): close = keep running, Quit in tray, optional start with Windows | his ask | wx TaskBarIcon |
 | Renamed to Rovy (0.6.0): data copied from %APPDATA%\WindowsAgent, wake word "hey rovy" | his ask | local |

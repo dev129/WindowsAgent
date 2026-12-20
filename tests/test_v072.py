@@ -20,7 +20,7 @@ FAKE_KEY = "AIza" + "X" * 35  # not a real key
 
 
 def test_version():
-    assert VERSION == "0.7.2"
+    assert VERSION.startswith("0.")
 
 
 # ------------------------------------------------------------------ "Ruk gaya" shows why

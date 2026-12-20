@@ -209,6 +209,8 @@ class PillFrame(WebFrame):
         # 320 for the talking blob, and never taller than 300
         self.w, self.h0, self.gap = tmp.FromDIP(440), tmp.FromDIP(64), tmp.FromDIP(10)
         self.w_compact, self.h_max = tmp.FromDIP(320), tmp.FromDIP(300)
+        self.w_rows, self.h_max_rows = tmp.FromDIP(520), tmp.FromDIP(440)  # 0.8: the bar with result rows
+        self.has_rows = False
         tmp.Destroy()
         super().__init__(app, "pill", (self.w, self.h0), f"{APP_NAME} status",
                          wx.STAY_ON_TOP | wx.FRAME_TOOL_WINDOW)
@@ -228,7 +230,8 @@ class PillFrame(WebFrame):
     def on_action(self, m):
         a = m.get("a")
         if a == "size":
-            h = max(self.h0, min(self.h_max, self.FromDIP(int(m.get("h") or 0))))  # page sends CSS px (DIP)
+            cap = self.h_max_rows if self.has_rows else self.h_max
+            h = max(self.h0, min(cap, self.FromDIP(int(m.get("h") or 0))))  # page sends CSS px (DIP)
             if (self.width(), h) != tuple(self.GetSize()):
                 self.SetSize((self.width(), h))
                 self._place()
@@ -236,7 +239,14 @@ class PillFrame(WebFrame):
         if a == "submit":
             text = str(m.get("text", "")).strip()
             if text:
+                self.show_rows(text, [])
                 self.app.submit(text)
+            return
+        if a == "query":  # 0.8: every keystroke in the bar
+            self.app.launcher_query(str(m.get("q", ""))[:200])
+            return
+        if a == "pick":
+            self.app.launcher_pick(str(m.get("id", "")), bool(m.get("folder")))
             return
         if a == "hide_bar":
             self.close_bar()
@@ -267,6 +277,8 @@ class PillFrame(WebFrame):
         self.dismissed = False
         if not self.bar:
             self.bar = True
+            self.has_rows = False
+            self.post({"type": "rows", "q": "", "rows": []})
             if not (self.app.loop.running or self.wait):
                 self.steps, self.answer, self.error, self.text = [], "", False, ""
                 self.mode = "done"
@@ -279,6 +291,7 @@ class PillFrame(WebFrame):
 
     def close_bar(self):
         self.bar = False
+        self.has_rows = False
         if self.app.loop.running or self.wait:
             self._push()  # keep showing the task / the Allow card as the pill
         else:
@@ -319,7 +332,17 @@ class PillFrame(WebFrame):
         return not self.bar and not self.wait
 
     def width(self) -> int:
+        if self.bar and self.has_rows:
+            return self.w_rows
         return self.w_compact if self.compact() else self.w
+
+    def show_rows(self, q: str, rows: list):
+        """0.8: the result rows under the bar (empty list = none)."""
+        self.has_rows = bool(rows) and self.bar
+        if self.GetSize()[0] != self.width():
+            self.SetSize((self.width(), self.GetSize()[1]))
+            self._place()
+        self.post({"type": "rows", "q": q, "rows": rows})
 
     def _place(self):
         area = wx.Display(0).GetClientArea()

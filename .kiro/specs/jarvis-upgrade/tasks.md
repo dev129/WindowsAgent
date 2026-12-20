@@ -93,3 +93,9 @@
 - [x] 48. Smaller bar (440 wide, 300 max), compact talking blob in the middle (320 wide), mouth moves while replies are spoken; stop reasons spoken
 - [x] 49. Update race: a restarting old Rovy that answers the open request and then quits no longer leaves no Rovy running
 - [x] 50. ✕ on the pill (hidden only while an Allow card waits); Rovy never pops up by itself: background errors go to the tray tip and Diagnose, the speaker's notes never replace an answer
+
+## 0.8.0 (his yes: "Flow bar build karo"; design/DESIGN-0.8.md, mockups design/v08)
+- [x] 51. launcher.py: fuzzy match (prefix, word start, initials, in-order letters), ranking with picks.json, safe calculator, keywords = g yt f >, request detection
+- [x] 52. launcher_win.py: Start menu shortcuts + Store apps (Get-StartApps once), Settings pages, commands, files from the Windows Search index (names only, TOP 6)
+- [x] 53. Bar: rows as he types, ↑↓ Enter Tab Alt+1-9 Ctrl+Enter, time and date, 520 wide while rows show; glass follows Windows light/dark
+- [x] 54. CI: real Alt+Space + typing "note" against the runner's Start menu, light theme shot

@@ -22,6 +22,7 @@ from . import APP_NAME, VERSION
 from . import autostart as AS, glass as GL, history as HI, sysaccess as SA, webui as WU
 from . import gate as G
 from . import diagnose as D
+from . import launcher as LN
 from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
 from .agent import AgentLoop
@@ -836,6 +837,12 @@ class AgentApp(wx.App):
         self.history = HI.HistoryStore(folder)
         self.hist_id = None  # the History item of the running task
         self.recent = []  # last error / system lines of this run, for the check-up (0.7.2)
+        from .launcher_win import Catalog
+        self.catalog = Catalog()  # 0.8: apps / settings / commands for the Flow-style bar
+        self.catalog.refresh()
+        self.picks = LN.Picks(folder / "picks.json")
+        self.rows: dict = {}  # id -> Item of the rows the bar shows now
+        self.bar_query = ""
         self.last_task = ""
         self.last_report = ""
         self.previous_run = getattr(self, "previous_run", "") or _PREVIOUS_RUN
@@ -1319,6 +1326,29 @@ class AgentApp(wx.App):
                 screen("7-speaking.png")
                 info["pill_size_speaking"] = list(self.pill.GetSize())
                 info["pill_compact"] = self.pill.compact()
+                self.pill.finish()
+                self.catalog.refresh(force=True)
+                wx.CallLater(3000, step, 9)
+            elif i == 9:  # 0.8: real Alt+Space, real typing, rows from the real Start menu
+                W.press_combo("alt+space")
+                wx.CallLater(1200, step, 10)
+            elif i == 10:
+                try:
+                    W.type_unicode("note")
+                except Exception as ex:  # noqa: BLE001
+                    info["rows_typed_error"] = repr(ex)
+                wx.CallLater(2500, step, 11)
+            elif i == 11:
+                screen("8-flow-rows.png")
+                info["catalog_size"] = len(self.catalog.all())
+                info["rows_note"] = [r.title for r in self.rows.values()]
+                info["bar_size_rows"] = list(self.pill.GetSize())
+                self.settings.theme = "light"
+                self.refresh_look()
+                wx.CallLater(1500, step, 12)
+            elif i == 12:
+                screen("9-flow-light.png")
+                info["calc"] = LN.calc("18*24+150")
                 print("SHOTS_INFO", json.dumps(info))
                 self.quit()
         step()
@@ -1817,6 +1847,83 @@ class AgentApp(wx.App):
                 say(f"Couldn't open the folder: {ex}")
         elif aid == "quit":
             self.quit()
+
+    # --- 0.8 Flow-style bar: results as he types
+    def launcher_query(self, q: str):
+        from . import launcher_win as LW
+        self.bar_query = q
+        self.catalog.refresh()
+        rows = LN.results(q, self.catalog.all(), self.picks)
+        self._show_rows(q, rows)
+        kw, rest = LN.parse_keyword(q)
+        want_files = (kw == "files" or (not kw and not LN.looks_like_request(rest))) and len(rest) >= 3
+        if want_files:
+            def work():
+                files = LW.search_files(rest)
+                if files:
+                    wx.CallAfter(self._files_found, q, files)
+            threading.Thread(target=work, name="launcher-files", daemon=True).start()
+
+    def _files_found(self, q: str, files):
+        if q != self.bar_query or not self.pill.bar:
+            return  # he typed on
+        self._show_rows(q, LN.results(q, self.catalog.all(), self.picks, files=files))
+
+    def _show_rows(self, q: str, rows):
+        self.rows = {r.id: r for r in rows}
+        self.pill.show_rows(q, [r.public() for r in rows])
+
+    def launcher_pick(self, item_id: str, folder: bool = False):
+        from . import launcher_win as LW
+        it = self.rows.get(item_id)
+        if it is None:
+            return
+        text = self.bar_query
+        if it.kind == "ask":
+            self.pill.show_rows(text, [])
+            self.submit(it.target or text)
+            return
+        if it.kind == "calc":
+            ok = self.copy_text(it.target)
+            self.pill.show_rows(text, [])
+            self.pill.show_answer(f"{it.target}" + ("  (copied ✓)" if ok else ""))
+            return
+        if it.kind == "web":
+            import webbrowser
+            webbrowser.open(it.target)
+            self.pill.close_bar()
+            return
+        if it.kind == "cmd":
+            act = it.target
+            if it.id == "cmd:run":  # "> ipconfig": Rovy runs it with his Allow + Windows' admin prompt
+                self.pill.show_rows(text, [])
+                self.submit(f"PowerShell mein ye command chalao aur result batao: {act}")
+                return
+            self.picks.add(it.id)
+            if act == "lock":
+                self.pill.close_bar()
+                W.lock_pc()
+            elif act.startswith("ask:"):
+                self.pill.show_rows(text, [])
+                self.submit(act[4:])
+            elif act == "rovy:settings":
+                self.pill.close_bar()
+                self.open_settings("general")
+            elif act == "rovy:diagnose":
+                self.pill.close_bar()
+                self.open_diagnostics()
+            else:
+                LW.open_target(it)
+                self.pill.close_bar()
+            return
+        self.picks.add(it.id)
+        ok = LW.open_folder(it) if folder else LW.open_target(it)
+        if ok:
+            self.history.add(text, "bar", f"Opened {it.title}")
+            self._history_changed()
+            self.pill.close_bar()
+        else:
+            self.pill.show_answer(f"{it.title} nahi khul paaya.", error=True)
 
     # --- check-up (0.7.2)
     def open_diagnostics(self):

@@ -172,6 +172,43 @@ function setPill(p) {
   else if (BAR && document.activeElement !== $("pin") && !(p.wait && p.wait.kind !== "ask")) $("pin").focus();  // a refresh never steals the typing
   pillSize();
 }
+let ROWS = [], SEL = 0, ROWS_Q = "";
+function clock() {
+  const d = new Date();
+  $("btime").innerHTML = `<b>${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</b>` +
+    d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+function hlTitle(t, hl) {
+  const set = new Set(hl || []);
+  let out = "";
+  for (let i = 0; i < t.length; i++) out += set.has(i) ? `<em>${esc(t[i])}</em>` : esc(t[i]);
+  return out;
+}
+function drawRows() {
+  const box = $("rows"); box.innerHTML = "";
+  ROWS.forEach((r, i) => {
+    const d = document.createElement("div");
+    d.className = "rrow" + (i === SEL ? " sel" : "") + (r.kind === "ask" ? " ask" : "");
+    const key = i === SEL ? "Enter" : (i < 9 ? "Alt+" + (i + 1) : "");
+    d.innerHTML = `<div class="ric" style="background:${r.kind === "ask" ? "" : esc(r.color)}">${esc(r.icon || "")}</div>` +
+      `<div class="rtx"><b>${hlTitle(r.title, r.hl)}</b><small>${esc(r.sub || "")}</small></div>` +
+      (key ? `<span class="rk">${key}</span>` : "");
+    d.onmouseenter = () => { if (SEL !== i) { SEL = i; drawRows(); } };
+    d.onclick = (e) => pickRow(i, e.ctrlKey);
+    box.appendChild(d);
+  });
+  document.body.classList.toggle("hasrows", ROWS.length > 0);
+}
+function pickRow(i, folder) {
+  const r = ROWS[i];
+  if (!r) return;
+  send({ a: "pick", id: r.id, folder: !!folder });
+}
+function setRows(q, rows) {
+  if (q && q !== $("pin").value) return;  // an older answer; he typed on
+  ROWS = rows || []; ROWS_Q = q; SEL = 0;
+  drawRows(); pillSize();
+}
 function barSubmit() {
   const t = $("pin").value.trim();
   if (!t) return;
@@ -387,6 +424,7 @@ window.rovyRecv = function (m) {
     case "status": { const el = $("st-" + m.key); if (el) el.textContent = m.text; const f = FIELDS.find((x) => x.key === m.key); if (f) f.value = m.text; break; }
     case "toast": toast(m.text); break;
     case "ping": send({ a: "pong" }); break;
+    case "rows": setRows(m.q, m.rows); break;
     case "focus": if (BAR) { $("pin").focus(); } break;
   }
 };
@@ -410,7 +448,26 @@ if (VIEW === "pill") {
   wave();
   $("pstop").onclick = () => send({ a: "stop" });
   $("pclose").onclick = () => send({ a: "close" });  // 0.7.2: always a way to make it go away
-  $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); barSubmit(); } });
+  // 0.8 Flow-style bar: rows as he types, keyboard only
+  let qTimer = null;
+  $("pin").addEventListener("input", () => {
+    clearTimeout(qTimer);
+    const q = $("pin").value;
+    qTimer = setTimeout(() => send({ a: "query", q: q }), 60);
+  });
+  $("pin").addEventListener("keydown", (e) => {
+    const n = ROWS.length;
+    if (e.key === "ArrowDown" && n) { e.preventDefault(); SEL = (SEL + 1) % n; drawRows(); return; }
+    if (e.key === "ArrowUp" && n) { e.preventDefault(); SEL = (SEL - 1 + n) % n; drawRows(); return; }
+    if (e.key === "Tab") { e.preventDefault(); barSubmit(); return; }  // always: ask Rovy
+    if (e.altKey && /^[1-9]$/.test(e.key) && ROWS[+e.key - 1]) { e.preventDefault(); pickRow(+e.key - 1, false); return; }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (n && ROWS_Q === $("pin").value) pickRow(SEL, e.ctrlKey);
+      else barSubmit();
+    }
+  });
+  setInterval(clock, 15000); clock();
 }
 if (VIEW === "settings") {
   const SB = makeBuddy($("sbuddy")); buddyBlink(SB); buddyMood(SB, "idle");

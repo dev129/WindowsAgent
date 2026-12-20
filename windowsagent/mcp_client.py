@@ -33,7 +33,7 @@ from typing import Callable
 from . import safety
 
 PROTOCOL = "2025-06-18"
-CLIENT_INFO = {"name": "Rovy", "version": "0.7.2"}
+CLIENT_INFO = {"name": "Rovy", "version": "0.8.0"}
 MAX_RESULT = 8000
 MAX_TOOLS = 60  # keeps the request small for the model
 
