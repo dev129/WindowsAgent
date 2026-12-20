@@ -1,0 +1,51 @@
+/* Rovy 0.9 "calm blue" HUD mockups (OpenUltron-style layout, blue, CSS only). Not app code. */
+:root { --c1: #4dabf7; --c2: #66d9e8; --c3: #91a7ff; --ink: #e7f5ff; --mut: #8fb3cf; --panel: rgba(12,28,48,.55); --line: rgba(116,192,252,.22); }
+.hud { position: absolute; inset: 0; overflow: hidden; color: var(--ink);
+  background: radial-gradient(900px 600px at 50% 42%, #0f2a46 0%, #0a1a2e 45%, #060f1c 100%); font-family: "Segoe UI Variable Text","Segoe UI",sans-serif; }
+.hud.glass { background: rgba(8,22,40,.62); backdrop-filter: blur(28px) saturate(1.3); }
+.hud .top { position: absolute; left: 26px; right: 26px; top: 18px; display: flex; justify-content: space-between; align-items: flex-start; }
+.brand2 b { font-size: 20px; letter-spacing: .55em; color: var(--c2); font-weight: 600; }
+.brand2 small { display: block; font-size: 10.5px; letter-spacing: .2em; color: var(--mut); margin-top: 3px; }
+.clock2 { text-align: right; } .clock2 b { font-size: 26px; font-weight: 300; letter-spacing: .04em; } .clock2 small { display: block; font-size: 11px; letter-spacing: .18em; color: var(--mut); }
+.icons2 { display: flex; gap: 8px; margin-left: 18px; } .icons2 i { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: rgba(77,171,247,.08); display: block; }
+.pnl { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 30px rgba(0,0,0,.25); }
+.pnl h4 { font-size: 10.5px; letter-spacing: .28em; color: var(--c2); font-weight: 600; margin-bottom: 10px; display: flex; justify-content: space-between; }
+.pnl p { font-size: 13px; line-height: 1.55; color: #cfe6f7; }
+.pnl p.me { color: var(--mut); } .pnl p.me b { color: var(--ink); font-weight: 500; }
+.bar2 { display: grid; grid-template-columns: 78px 1fr 44px; align-items: center; gap: 8px; font-size: 11.5px; color: var(--mut); margin: 7px 0; }
+.bar2 span:last-child { text-align: right; color: var(--ink); }
+.bar2 .t { height: 5px; border-radius: 4px; background: rgba(116,192,252,.14); overflow: hidden; }
+.bar2 .t i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--c3), var(--c2)); }
+.kv { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--mut); padding: 4px 0; border-top: 1px solid rgba(116,192,252,.08); }
+.kv b { color: var(--ink); font-weight: 500; }
+.ring { width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(var(--c2) 0 82%, rgba(116,192,252,.15) 82% 100%);
+  display: grid; place-items: center; float: left; margin: 2px 14px 6px 0; }
+.ring div { width: 50px; height: 50px; border-radius: 50%; background: #0c1f36; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+/* the orb: soft rings + glow + Rovy's blob in the middle */
+.orb { position: absolute; left: 50%; top: 46%; width: 300px; height: 300px; transform: translate(-50%,-50%); }
+.orb .glow { position: absolute; inset: 40px; border-radius: 50%; background: radial-gradient(circle, rgba(102,217,232,.42), rgba(77,171,247,.12) 55%, transparent 70%); filter: blur(6px); }
+.orb .r { position: absolute; border-radius: 50%; border: 1px solid rgba(102,217,232,.35); }
+.orb .r1 { inset: 0; border-style: dashed; border-color: rgba(145,167,255,.28); }
+.orb .r2 { inset: 22px; border-width: 2px; border-color: rgba(102,217,232,.25); border-top-color: rgba(102,217,232,.85); }
+.orb .r3 { inset: 48px; border-color: rgba(116,192,252,.35); border-bottom-color: rgba(145,167,255,.9); }
+.orb .r4 { inset: 74px; border: 1px dotted rgba(231,245,255,.35); }
+.orb .core { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; transform: translate(-50%,-50%); filter: drop-shadow(0 0 22px rgba(102,217,232,.65)); }
+.dots i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #a5d8ff; opacity: .55; }
+.state { position: absolute; left: 50%; top: calc(46% + 172px); transform: translateX(-50%); font-size: 11.5px; letter-spacing: .38em; color: var(--c2); }
+.state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c2); margin-right: 10px; box-shadow: 0 0 10px var(--c2); vertical-align: 1px; }
+.cmd2 { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 560px; display: flex; align-items: center; gap: 12px;
+  padding: 11px 16px; border-radius: 16px; background: rgba(12,32,56,.7); border: 1px solid rgba(102,217,232,.35); box-shadow: 0 0 30px rgba(77,171,247,.15); }
+.cmd2 .ph2 { flex: 1; color: var(--mut); font-size: 14px; } .cmd2 i { width: 26px; height: 26px; border-radius: 50%; display: block; background: rgba(77,171,247,.15); border: 1px solid var(--line); }
+.chip2 { font-size: 11px; color: var(--mut); border: 1px solid var(--line); border-radius: 7px; padding: 2px 7px; }
+/* small desktop orb */
+.mini { position: absolute; right: 28px; bottom: 70px; display: flex; align-items: flex-end; gap: 12px; }
+.mini .bub { max-width: 280px; padding: 10px 13px; border-radius: 14px 14px 4px 14px; background: rgba(10,26,46,.72); backdrop-filter: blur(18px);
+  border: 1px solid rgba(102,217,232,.35); color: var(--ink); font-size: 13px; line-height: 1.5; }
+.mini .bub small { display: block; color: var(--c2); font-size: 10.5px; letter-spacing: .25em; margin-bottom: 4px; }
+.mini .o { width: 96px; height: 96px; position: relative; }
+.mini .o .r { position: absolute; border-radius: 50%; border: 1px solid rgba(102,217,232,.5); }
+.mini .o .core { position: absolute; inset: 22px; filter: drop-shadow(0 0 14px rgba(102,217,232,.75)); }
+.note2 { position: absolute; left: 24px; bottom: 26px; width: 300px; font-size: 12px; line-height: 1.5; color: #dbeafe;
+  background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 10px 12px; }
+.note2 b { color: #99e9f2; }
