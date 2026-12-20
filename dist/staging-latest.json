@@ -1,0 +1,10 @@
+{
+  "version": "0.9.0",
+  "requires": [
+    "sounddevice"
+  ],
+  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/1796dc6/dist/Rovy-app-0.9.0.zip",
+  "sha256": "6d7fe932fff043941919c44b603a3659b07979b0d4d4db5fe79c85b20d92f2ce",
+  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/1796dc6/dist/Rovy-0.9.0-portable.zip",
+  "portable_sha256": "74683b08e74b2f70bd51eb4c07cc5a3bd37b3ba823e0319b99d057e6284a7862"
+}
