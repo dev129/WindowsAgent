@@ -13,7 +13,7 @@ import wave
 from pathlib import Path
 
 SR = 16000
-STRICTNESS = {"normal": 0.32, "strict": 0.45}  # cosine thresholds; tuned on Windows CI, see voiceid_check.py
+STRICTNESS = {"normal": 0.42, "strict": 0.55}  # cosine; Windows CI 20 Dec: same voice 0.72-0.85 (wake word 0.72), other voices 0.10-0.32
 MIN_SECONDS = 0.35  # "hi rovy" is ~0.6-0.9 s; SAPI cuts the clip tight
 
 

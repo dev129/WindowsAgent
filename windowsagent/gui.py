@@ -1240,7 +1240,14 @@ class AgentApp(wx.App, App09):
             ImageGrab.grab(all_screens=True, include_layered_windows=True).save(out / name)
 
         def step(i=0):
-            """0.9: a failing step prints its traceback and ends the run (no silent 8-minute timeout)."""
+            """0.9: a failing step prints its traceback and ends the run (no silent 8-minute timeout);
+            if the app stops responding for 60 s, every thread's stack is printed and the run ends."""
+            import faulthandler
+            print(f"SHOT STEP {i}", flush=True)
+            try:
+                faulthandler.dump_traceback_later(60, exit=True, file=sys.__stdout__)
+            except Exception:  # noqa: BLE001
+                pass
             try:
                 step_body(i)
             except Exception:  # noqa: BLE001
@@ -1248,6 +1255,8 @@ class AgentApp(wx.App, App09):
                 print(f"SHOT STEP {i} FAILED\n{err}", flush=True)
                 info.setdefault("errors", []).append(f"step {i}: {err.strip().splitlines()[-1]}")
                 print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
+                import faulthandler
+                faulthandler.cancel_dump_traceback_later()
                 self.quit()
 
         def step_body(i=0):
@@ -1435,6 +1444,8 @@ class AgentApp(wx.App, App09):
             elif i == 20:
                 screen("14-settings-voiceid.png")
                 print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
+                import faulthandler
+                faulthandler.cancel_dump_traceback_later()
                 self.quit()
         step()
 
