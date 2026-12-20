@@ -11,11 +11,6 @@ License: MIT
 LicenseUrl: https://github.com/dev129/WindowsAgent/blob/main/LICENSE
 ShortDescription: Hinglish voice assistant that works your Windows laptop (Gemini).
 Description: Rovy listens in Hinglish, opens and arranges apps, reads and fills pages, manages Google Calendar and reminders, and asks before anything risky. Logins, passwords, OTPs and payments always stay with you.
-Tags:
-- assistant
-- voice
-- hinglish
-- gemini
-- automation
+Tags: [assistant, voice, hinglish, gemini, automation]
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0

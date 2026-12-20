@@ -1,4 +1,5 @@
-"""Writes the three winget manifest files for Rovy (not submitted anywhere by this script).
+"""Writes the three winget manifest files for Rovy (flat YAML: every key at the line start, lists in [...],
+so they can be typed into GitHub's web editor without its auto-indent changing them) (not submitted anywhere by this script).
   python build/winget_manifest.py --version 0.6.0 --sha256 <setup.exe sha256> --out build/winget/manifests
 Submitting them to microsoft/winget-pkgs is a public step that waits for Devansh's yes."""
 from __future__ import annotations
@@ -24,23 +25,13 @@ ManifestVersion: 1.9.0
 PackageVersion: {v}
 InstallerType: inno
 Scope: user
-InstallModes:
-- interactive
-- silent
-- silentWithProgress
+InstallModes: [interactive, silent, silentWithProgress]
 UpgradeBehavior: install
 ProductCode: '{PRODUCT_CODE}'
 ReleaseDate: {date}
-AppsAndFeaturesEntries:
-- DisplayName: Rovy
-  Publisher: dev129
-  ProductCode: '{PRODUCT_CODE}'
-InstallationMetadata:
-  DefaultInstallLocation: '%LOCALAPPDATA%\\Programs\\Rovy'
-Installers:
-- Architecture: x64
-  InstallerUrl: {URL.format(v=v)}
-  InstallerSha256: {sha.upper()}
+AppsAndFeaturesEntries: [{{DisplayName: Rovy, Publisher: dev129, ProductCode: '{PRODUCT_CODE}'}}]
+InstallationMetadata: {{DefaultInstallLocation: '%LOCALAPPDATA%\\Programs\\Rovy'}}
+Installers: [{{Architecture: x64, InstallerUrl: '{URL.format(v=v)}', InstallerSha256: {sha.upper()}}}]
 ManifestType: installer
 ManifestVersion: 1.9.0
 """,
@@ -55,12 +46,7 @@ License: {license_}
 LicenseUrl: https://github.com/dev129/WindowsAgent/blob/main/LICENSE
 ShortDescription: Hinglish voice assistant that works your Windows laptop (Gemini).
 Description: Rovy listens in Hinglish, opens and arranges apps, reads and fills pages, manages Google Calendar and reminders, and asks before anything risky. Logins, passwords, OTPs and payments always stay with you.
-Tags:
-- assistant
-- voice
-- hinglish
-- gemini
-- automation
+Tags: [assistant, voice, hinglish, gemini, automation]
 ManifestType: defaultLocale
 ManifestVersion: 1.9.0
 """,
