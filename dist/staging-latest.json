@@ -3,8 +3,8 @@
   "requires": [
     "sounddevice"
   ],
-  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/6ae1102/dist/Rovy-app-0.9.0.zip",
-  "sha256": "7f62c3cd7162ab2d817cbfc8ffe857590fa3fedc50a8b058bb06502eda568de3",
-  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/6ae1102/dist/Rovy-0.9.0-portable.zip",
-  "portable_sha256": "ac207db0ea899658ec339d6559fe10a87a62010fbd68f2bc77f4c2147ff80eca"
+  "app_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/8916865/dist/Rovy-app-0.9.0.zip",
+  "sha256": "8660a8c32c0d112a88018ae1985598359fdace51587492414eb8a86e13567db0",
+  "portable_zip": "https://raw.githubusercontent.com/dev129/WindowsAgent/8916865/dist/Rovy-0.9.0-portable.zip",
+  "portable_sha256": "64257db42c4436d13bdeaf010c420bad026e02bca7f910069db9fb46915672c0"
 }
