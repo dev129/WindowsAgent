@@ -1,4 +1,4 @@
-"""0.6.0 Rovy: rename + data move, glass logic, settings form, page messages."""
+"""0.6.0 Rovy: rename + data move, glass logic, settings form, page messages (updated for 0.7.0)."""
 import json
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from windowsagent import config as C
 
 
 def test_name_and_version():
-    assert APP_NAME == "Rovy" and VERSION == "0.6.0"
+    assert APP_NAME == "Rovy" and VERSION == "0.7.0"
 
 
 def test_app_dir_copies_old_folder(tmp_path, monkeypatch):
@@ -23,7 +23,7 @@ def test_app_dir_copies_old_folder(tmp_path, monkeypatch):
     assert old.exists()  # backup stays
     st = C.Settings(d)
     assert st.api_key("gemini") == "AIzaSecret"
-    assert st.wake_phrases_text == C.NEW_WAKE  # old default -> hey rovy
+    assert st.wake_phrases_text == C.NEW_WAKE  # old default -> hi rovy, hey rovy, ok rovy
     assert C.app_dir() == d  # second call: no copy again
 
 
@@ -38,7 +38,7 @@ def test_app_dir_keeps_custom_wake_words(tmp_path, monkeypatch):
 def test_app_dir_fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     assert C.app_dir() == tmp_path / "Rovy" and (tmp_path / "Rovy").is_dir()
-    assert C.Settings(C.app_dir()).wake_phrases == ["hey rovy", "ok rovy"]
+    assert C.Settings(C.app_dir()).wake_phrases == ["hi rovy", "hey rovy", "ok rovy"]
 
 
 def test_new_look_settings(tmp_path):
@@ -69,7 +69,7 @@ def test_schema_has_every_old_setting(tmp_path):
     f = webui.schema(st, {"autostart": False, "presets": [("files", "Files")], "version": "0.6.0"})
     keys = {x["key"] for x in f}
     old = {"provider", "key_gemini", "key_claude", "model_gemini", "model_claude", "model_ollama", "ollama_url", "num_ctx",
-           "effort", "max_steps", "screenshots", "always_on_top", "autostart", "auto_update", "extra_hard_sites",
+           "effort", "max_steps", "screenshots", "autostart", "auto_update", "extra_hard_sites",
            "voice_engine", "live_model", "live_barge_in", "voice_on", "voice_replies", "wake_phrases", "reply_language",
            "voice_model", "tts_model", "tts_voice", "checkpoint_steps", "user_stop", "follow_up_s", "speed",
            "custom_instructions", "theme", "ui_style", "glass_alpha", "fast_on_battery", "accent"}
@@ -118,11 +118,12 @@ def test_page_files_present():
     html = (web / "rovy.html").read_text("utf-8")
     js = (web / "rovy.js").read_text("utf-8")
     assert 'src="rovy.js"' in html and 'href="rovy.css"' in html
-    for t in ("init", "msg", "state", "running", "wait", "wait_done", "pill", "settings", "status", "toast", "look", "focus"):
+    for t in ("init", "pill", "settings", "header", "history", "section", "status", "toast", "look", "focus"):
         assert f'case "{t}"' in js
-    for a in ("submit", "mic", "stop", "answer", "settings", "hide", "drag", "save", "action", "link", "size", "ready"):
+    for a in ("submit", "stop", "answer", "hide", "hide_bar", "drag", "save", "action", "link", "size", "ready", "history"):
         assert f'a: "{a}"' in js
-    assert "innerHTML = linkify" in js and "function esc" in js  # chat text is escaped
+    assert 'a: "mic"' not in js and 'id="chat"' not in html  # 0.7.0: no mic button, no chat panel
+    assert 'id="pin"' in html and "linkify(" in js and "function esc" in js  # answers are escaped
 
 
 def test_start_menu_drops_old_name(tmp_path, monkeypatch):

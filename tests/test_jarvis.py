@@ -41,7 +41,7 @@ def test_settings_new_fields_and_migration(tmp_path):
     assert s.model("gemini") == "gemini-helium"  # migrated once
     s.set_model("gemini", "gemini-3.8-flash")
     assert Settings(tmp_path).model("gemini") == "gemini-3.8-flash"  # a later choice is kept
-    assert s.voice_on is False and s.voice_replies is True and s.reply_language == "hinglish"
+    assert s.voice_on is True and s.voice_replies is True and s.reply_language == "hinglish"  # 0.7.0: wake word on by default
     assert s.checkpoint_steps == 15 and s.user_stop is True
     s.wake_phrases_text = "Hey Jarvis,  ok   jarvis, hey jarvis"
     assert s.wake_phrases == ["hey jarvis", "ok jarvis"]

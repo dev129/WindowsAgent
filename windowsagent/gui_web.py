@@ -1,7 +1,7 @@
-"""Rovy's glass windows (0.6.0): wx frames that host one Edge WebView2 page each (web/rovy.html),
-plus the tray icon. The app logic stays in gui.AgentApp; these classes give it the same methods the
-old wx ChatFrame and StatusPill had, so either UI can run. If WebView2 is missing, gui.py falls back
-to the old windows."""
+"""Rovy's glass windows: wx frames that host one Edge WebView2 page each (web/rovy.html), plus the
+tray icon. 0.7.0: no chat panel. The pill at the top center is also the Alt+Space type bar, the main
+window is Settings (with History), and Host (hidden) keeps the old ChatFrame methods so the app logic
+in gui.AgentApp stays the same for both UIs. If WebView2 is missing, gui.py falls back to the old windows."""
 from __future__ import annotations
 
 import json
@@ -38,8 +38,9 @@ class WebFrame(wx.Frame):
     """A frameless window with one transparent WebView. Messages to the page wait until it is ready."""
     RADIUS = 22
 
-    def __init__(self, app, view: str, size: tuple[int, int], title: str, extra_style: int = 0):
-        style = wx.FRAME_NO_TASKBAR | wx.BORDER_NONE | extra_style
+    def __init__(self, app, view: str, size: tuple[int, int], title: str, extra_style: int = 0,
+                 taskbar: bool = False):
+        style = (0 if taskbar else wx.FRAME_NO_TASKBAR) | wx.BORDER_NONE | extra_style
         super().__init__(None, title=title, size=size, style=style)
         self.app, self.view, self.ready, self.queue = app, view, False, []
         if ICON.exists():
@@ -127,14 +128,10 @@ class WebFrame(wx.Frame):
             self.Hide()
         elif a == "answer":
             v = m.get("v")
-            if v == "open":
-                self.app.show_chat()
-            elif v in ANSWERS:
+            if v in ANSWERS:
                 self.app.answer(ANSWERS[v])
         elif a == "stop":
             self.app.stop("Stopped by you")
-        elif a == "open":
-            self.app.show_chat()
 
     # --- look
     def _on_size(self, e):
@@ -159,82 +156,42 @@ class WebFrame(wx.Frame):
             self.apply_look()
 
 
-class PanelFrame(WebFrame):
-    """The chat panel on the right. Same methods as the old ChatFrame."""
+class Host(wx.Frame):
+    """Never shown. Owns the hotkeys and keeps the old ChatFrame methods (add, set_state, show_wait, ...)
+    so AgentApp works the same; messages go to the bar / pill, Settings toasts and History instead."""
     MAX_MESSAGES = 250
 
     def __init__(self, app):
-        area = wx.Display(0).GetClientArea()
-        tmp = wx.Frame(None)
-        w, margin = tmp.FromDIP(410), tmp.FromDIP(16)
-        top = tmp.FromDIP(84)  # below the floating pill, so the two never overlap
-        tmp.Destroy()
-        h = min(area.height - top - margin, w * 2)
-        super().__init__(app, "chat", (w, h), APP_NAME,
-                         wx.STAY_ON_TOP if app.settings.always_on_top else 0)
-        self.SetPosition((area.x + area.width - w - margin, area.y + top))
+        super().__init__(None, title=f"{APP_NAME} host", size=(1, 1), style=wx.FRAME_NO_TASKBAR | wx.BORDER_NONE)
+        self.app = app
         self.messages: list[tuple[str, str]] = []
         self.state = ("ready", "Ready")
-
-    def on_ready(self):
-        self.post({"type": "init", "look": self.app.look(), "messages": self.messages, "state": list(self.state)})
-        if self.app.loop.running:
-            self.post({"type": "running", "on": True})
-
-    def on_action(self, m):
-        a = m.get("a")
-        if a == "submit":
-            text = str(m.get("text", "")).strip()
-            if text:
-                self.app.submit(text)
-        elif a == "mic":
-            self.on_mic()
-        elif a == "settings":
-            self.app.open_settings()
-        elif a == "hide":
-            self.app.hide_chat()
-        else:
-            super().on_action(m)
-
-    def on_mic(self):
-        if self.state[0] in ("listening", "speaking"):
-            self.app.voice.stop_live()
-            self.app.speaker.stop()
-            self.set_state("ready")
-            return
-        if self.app.settings.api_key("gemini"):
-            self.app.voice.listen()
-        else:
-            self.add("system", "Bolne ke liye Settings mein Gemini key daalo. Tab tak Win+H se Windows voice typing chalegi.")
-            self.focus_input()
-            wx.CallLater(250, lambda: W.press_combo("win+h"))
-
-    # ChatFrame API used by AgentApp
-    def set_state(self, state: str, text: str = ""):
-        _, label = UT.chip(state, UT.DARK)
-        self.state = (state, text or label)
-        self.post({"type": "state", "state": state, "label": self.state[1]})
 
     def add(self, kind: str, text: str):
         self.messages.append((kind, text))
         self.messages = self.messages[-self.MAX_MESSAGES:]
-        self.post({"type": "msg", "kind": kind, "text": text})
-        if kind == "action":
-            self.app.pill_step(text)
+        self.app.on_message(kind, text)
+
+    def set_state(self, state: str, text: str = ""):
+        self.state = (state, text or state)
 
     def show_wait(self, kind: str, message: str, soft: bool):
-        self.post({"type": "wait", "kind": kind, "message": message, "soft": bool(soft)})
+        pass  # the pill shows the card
 
     def hide_wait(self):
-        self.post({"type": "wait_done"})
+        pass
 
     def set_running(self, running: bool):
-        self.post({"type": "running", "on": bool(running)})
         self.set_state("working" if running else "ready")
 
     def focus_input(self):
-        self.wv.SetFocus()
-        self.post({"type": "focus"})
+        self.app.open_bar()
+
+    def apply_theme(self):
+        pass
+
+    def apply_look(self):
+        pass
 
 
 class PillFrame(WebFrame):
@@ -253,15 +210,76 @@ class PillFrame(WebFrame):
         self.wait = None
         self.text = ""
         self.title = APP_NAME
+        self.bar = False      # Alt+Space type bar
+        self.answer = ""      # the last answer, shown under the bar / pill
+        self.error = False
+        self._hide_call = None
+        self.Bind(wx.EVT_ACTIVATE, self._on_activate)
 
     def on_action(self, m):
-        if m.get("a") == "size":
-            h = max(self.h0, min(self.FromDIP(420), int(m.get("h") or 0)))
+        a = m.get("a")
+        if a == "size":
+            h = max(self.h0, min(self.FromDIP(460), int(m.get("h") or 0)))
             if h != self.GetSize()[1]:
                 self.SetSize((self.w, h))
                 self._place()
             return
+        if a == "submit":
+            text = str(m.get("text", "")).strip()
+            if text:
+                self.app.submit(text)
+            return
+        if a == "hide_bar":
+            self.close_bar()
+            return
         super().on_action(m)
+
+    # --- Alt+Space type bar
+    def open_bar(self):
+        self._cancel_hide()
+        if not self.bar:
+            self.bar = True
+            if not (self.app.loop.running or self.wait):
+                self.steps, self.answer, self.error, self.text = [], "", False, ""
+                self.mode = "done"
+        self._push(focus=True, set_input=True)
+        self.Show()
+        self.Raise()
+        W.force_foreground(self.GetHandle())
+        self.wv.SetFocus()
+        self.post({"type": "focus"})
+
+    def close_bar(self):
+        self.bar = False
+        if self.app.loop.running or self.wait:
+            self._push()  # keep showing the task / the Allow card as the pill
+        else:
+            self.finish()
+
+    def idle(self) -> bool:
+        return not (self.app.loop.running or self.wait or self.mode in ("listening", "thinking", "speaking"))
+
+    def _on_activate(self, e):
+        e.Skip()
+        if not e.GetActive() and self.bar and not self.app.loop.running and not self.wait:
+            # clicked somewhere else: the bar goes away like a launcher
+            self._cancel_hide()
+            self._hide_call = wx.CallLater(700, lambda: self.close_bar() if self.bar and not self.IsActive() else None)
+
+    def _cancel_hide(self):
+        if self._hide_call:
+            self._hide_call.Stop()
+            self._hide_call = None
+
+    def show_answer(self, text: str, error: bool = False, linger_ms: int = 9000):
+        """The answer under the bar (stays until Esc) or under the voice pill (hides after linger_ms)."""
+        self.answer, self.error = text, error
+        if self.mode not in ("listening", "speaking") and not self.app.loop.running and not self.wait:
+            self.mode = "error" if error else "done"
+        self._push()
+        if not self.bar:
+            self._cancel_hide()
+            self._hide_call = wx.CallLater(linger_ms, lambda: self.finish() if self.idle() and not self.bar else None)
 
     def _place(self):
         area = wx.Display(0).GetClientArea()
@@ -270,11 +288,14 @@ class PillFrame(WebFrame):
         y = area.y + self.gap if self.at_top else area.y + area.height - h - self.gap
         self.SetPosition((x, y))
 
-    def _push(self):
+    def _push(self, focus: bool = False, set_input: bool = False):
         self.post({"type": "pill", "pill": {"mode": self.mode, "title": self.title, "text": self.text,
-                                            "steps": self.steps[-4:], "wait": self.wait}})
+                                            "steps": self.steps[-5:], "wait": self.wait, "bar": self.bar,
+                                            "answer": self.answer, "error": self.error, "focus": focus,
+                                            "set_input": set_input}})
         self._place()
         self.show_quiet()
+        self.app.glow_for(self)
 
     # API used by AgentApp (old StatusPill had set_text/Hide/avoid)
     def set_text(self, text: str, warn: bool = False):
@@ -304,7 +325,8 @@ class PillFrame(WebFrame):
             self._push()
 
     def task(self, text: str):
-        self.steps, self.wait = [], None
+        self._cancel_hide()
+        self.steps, self.wait, self.answer, self.error = [], None, "", False
         self.mode, self.title, self.text = "working", f"{APP_NAME} · kaam chalu (Ctrl+Alt+Q = roko)", text
         self._push()
 
@@ -322,8 +344,11 @@ class PillFrame(WebFrame):
             self._push()
 
     def finish(self):
-        self.steps, self.wait, self.mode = [], None, "done"
+        self._cancel_hide()
+        self.steps, self.wait, self.mode, self.bar = [], None, "done", False
+        self.answer, self.error = "", False
         self.Hide()
+        self.app.glow_for(self)
 
     def avoid(self, x: int, y: int):
         """Called from the agent thread before every click: move away if the click would hit the pill."""
@@ -340,19 +365,34 @@ class PillFrame(WebFrame):
 
 
 class SettingsFrame(WebFrame):
-    def __init__(self, app, section: str = "general"):
+    """The main window (0.7.0): Settings with the version on top and a History page."""
+
+    def __init__(self, app, section: str = "history"):
         tmp = wx.Frame(None)
-        w, h = tmp.FromDIP(820), tmp.FromDIP(580)
+        w, h = tmp.FromDIP(840), tmp.FromDIP(600)
         tmp.Destroy()
-        super().__init__(app, "settings", (w, h), f"{APP_NAME} settings", wx.STAY_ON_TOP)
+        super().__init__(app, "settings", (w, h), APP_NAME, 0, taskbar=True)  # in the taskbar / Alt+Tab like any app
         self.section = section
         self.CentreOnScreen()
         self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
 
     def on_ready(self):
         super().on_ready()
+        extra = self.app.settings_extra()
         self.post({"type": "settings", "settings": {"sections": WU.SECTIONS, "section": self.section,
-                                                    "fields": WU.schema(self.app.settings, self.app.settings_extra())}})
+                                                    "no_save": list(WU.NO_SAVE),
+                                                    "header": WU.header(VERSION, extra.get("update_note", "")),
+                                                    "fields": WU.schema(self.app.settings, extra)}})
+
+    def go(self, section: str):
+        self.section = section
+        self.post({"type": "section", "section": section})
+
+    def refresh_history(self):
+        self.post({"type": "history", "rows": self.app.history_rows()})
+
+    def refresh_header(self):
+        self.post({"type": "header", "header": WU.header(VERSION, self.app.settings_extra().get("update_note", ""))})
 
     def status(self, key: str, text: str):
         if self:
@@ -366,11 +406,13 @@ class SettingsFrame(WebFrame):
         a = m.get("a")
         if a == "save":
             self.app.save_settings(m.get("values") or {})
-            self.Destroy()
+            self.toast("Save ho gayi ✓")
         elif a in ("close", "hide"):
-            self.Destroy()
+            self.Destroy()  # frees the WebView's memory; Rovy keeps running in the tray
         elif a == "action":
             self.app.settings_action(str(m.get("id")), m.get("values") or {}, self)
+        elif a == "history":
+            self.refresh_history()
         else:
             super().on_action(m)
 
@@ -379,7 +421,7 @@ class Tray(wx.adv.TaskBarIcon):
     """Rovy keeps running here when the windows are closed. Quit is the only way to stop it."""
     def __init__(self, app):
         super().__init__()
-        self.IDS = {k: wx.NewIdRef() for k in ("open", "talk", "wake", "settings", "update", "autostart", "quit")}
+        self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "update", "autostart", "quit")}
         self.app = app
         self.update_note = ""
         self.icon = wx.Icon(str(ICON), wx.BITMAP_TYPE_ICO) if ICON.exists() else wx.Icon()
@@ -388,9 +430,9 @@ class Tray(wx.adv.TaskBarIcon):
         self.Bind(wx.adv.EVT_TASKBAR_LEFT_DCLICK, lambda e: app.show_chat())
         i = self.IDS
         self.Bind(wx.EVT_MENU, lambda e: app.show_chat(), id=i["open"])
-        self.Bind(wx.EVT_MENU, lambda e: app.voice.listen(), id=i["talk"])
+        self.Bind(wx.EVT_MENU, lambda e: app.open_bar(), id=i["bar"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_wake(), id=i["wake"])
-        self.Bind(wx.EVT_MENU, lambda e: app.open_settings(), id=i["settings"])
+        self.Bind(wx.EVT_MENU, lambda e: app.open_settings("history"), id=i["history"])
         self.Bind(wx.EVT_MENU, lambda e: app.check_updates(manual=True), id=i["update"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_autostart(), id=i["autostart"])
         self.Bind(wx.EVT_MENU, lambda e: app.quit(), id=i["quit"])
@@ -402,10 +444,10 @@ class Tray(wx.adv.TaskBarIcon):
         from . import autostart
         i, st = self.IDS, self.app.settings
         m = wx.Menu()
-        m.Append(i["open"], f"{APP_NAME} kholo\tCtrl+Alt+Space")
-        m.Append(i["talk"], "Abhi baat karo\tCtrl+Alt+J")
-        m.Append(i["wake"], "Wake word roko" if st.voice_on else "Wake word chalu karo")
-        m.Append(i["settings"], "Settings")
+        m.Append(i["open"], f"{APP_NAME} kholo (Settings)")
+        m.Append(i["bar"], "Type karo\tAlt+Space")
+        m.Append(i["wake"], "\"hi rovy\" sunna roko" if st.voice_on else "\"hi rovy\" sunna chalu karo")
+        m.Append(i["history"], "History")
         m.AppendSeparator()
         if self.update_note:
             m.Append(wx.ID_ANY, self.update_note).Enable(False)

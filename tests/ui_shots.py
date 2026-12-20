@@ -1,5 +1,5 @@
 """CI only: starts the real app with a throw-away %APPDATA% over a colourful background, saves
-screenshots of the real windows (pill listening, pill with Allow card, chat panel, settings), then
+screenshots of the real windows (0.7.0: type bar after a real Alt+Space, admin Allow card, "hi rovy" pill, main window with History), then
 checks the Start menu shortcut and the tray icon.
   python tests/ui_shots.py OUT glass   (see-through look; ROVY_NO_BLUR=1 because the CI desktop
                                         shows blur as plain grey)

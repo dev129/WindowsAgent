@@ -24,7 +24,8 @@ UI_STYLES = ("glass", "solid")
 ACCENTS = {"indigo": ("#5c7cfa", "#4dabf7"), "teal": ("#12b886", "#3bc9db"), "pink": ("#e64980", "#f783ac"),
            "orange": ("#f76707", "#ffa94d"), "gray": ("#868e96", "#adb5bd")}
 OLD_WAKE = "hey jarvis, ok jarvis"
-NEW_WAKE = "hey rovy, ok rovy"
+V6_WAKE = "hey rovy, ok rovy"
+NEW_WAKE = "hi rovy, hey rovy, ok rovy"  # 0.7.0: he says "hi rovy"
 
 
 def app_dir() -> Path:
@@ -195,10 +196,12 @@ class Settings:
                                lambda s, v: s._set("fast_on_battery", bool(v)))
     accent = property(lambda s: s._get("accent", "indigo") if s._get("accent", "indigo") in ACCENTS else "indigo",
                       lambda s, v: s._set("accent", v if v in ACCENTS else "indigo"))
+    edge_glow = property(lambda s: bool(s._get("edge_glow", True)), lambda s, v: s._set("edge_glow", bool(v)))
+    system_tools = property(lambda s: bool(s._get("system_tools", True)), lambda s, v: s._set("system_tools", bool(v)))
     tray_tips = property(lambda s: int(s._get("tray_tips", 0)), lambda s, v: s._set("tray_tips", int(v)))
 
     # voice / jarvis-upgrade (0.3.0)
-    voice_on = property(lambda s: bool(s._get("voice_on", False)), lambda s, v: s._set("voice_on", bool(v)))
+    voice_on = property(lambda s: bool(s._get("voice_on", True)), lambda s, v: s._set("voice_on", bool(v)))
     voice_replies = property(lambda s: bool(s._get("voice_replies", True)), lambda s, v: s._set("voice_replies", bool(v)))
     wake_phrases_text = property(lambda s: str(s._get("wake_phrases", NEW_WAKE)),
                                  lambda s, v: s._set("wake_phrases", str(v).strip() or NEW_WAKE))
@@ -228,11 +231,11 @@ class Settings:
             x = " ".join(x.lower().split())
             if x and x not in out:
                 out.append(x)
-        return out or ["hey rovy"]
+        return out or ["hi rovy"]
 
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
-        changed = int(self._d.get("schema", 1)) < 6
+        changed = int(self._d.get("schema", 1)) < 7
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
@@ -249,6 +252,10 @@ class Settings:
             if " ".join(str(self._d.get("wake_phrases", OLD_WAKE)).split()) == OLD_WAKE:
                 self._d["wake_phrases"] = NEW_WAKE
             self._d["schema"] = 6
+        if int(self._d.get("schema", 1)) < 7:  # 0.7.0: "hi rovy" too, unless he changed the words himself
+            if " ".join(str(self._d.get("wake_phrases", V6_WAKE)).split()) == V6_WAKE:
+                self._d["wake_phrases"] = NEW_WAKE
+            self._d["schema"] = 7
         if changed:
             try:
                 self._save()

@@ -8,8 +8,10 @@ from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, LANGUAGES, PROVIDERS
 
 PROVIDER_LABELS = {"gemini": "Gemini (Google, free tier)", "claude": "Claude (Anthropic, paid)",
                    "ollama": "Ollama (is laptop pe, bina key)"}
-SECTIONS = (("general", "General"), ("voice", "Voice"), ("calendar", "Google Calendar"), ("mcp", "MCP tools"),
-            ("look", "Look"), ("updates", "Updates"), ("about", "About"))
+SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("calendar", "Google Calendar"),
+            ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("about", "About"))
+# sections where the page shows no Save button (nothing to save there)
+NO_SAVE = ("history", "about")
 
 
 def js_call(fn: str, payload) -> str:
@@ -31,6 +33,10 @@ def schema(st, extra: dict) -> list[dict]:
     def add(sec, key, kind, label, value=None, **kw):
         f.append({"section": sec, "key": key, "kind": kind, "label": label, "value": value, **kw})
 
+    # History (0.7.0: there is no chat panel; older answers are here)
+    add("history", "history", "history", "", extra.get("history") or [])
+    add("history", "buttons_hist", "buttons", "", None, buttons=[{"id": "history_clear", "label": "History saaf karo", "danger": True}])
+
     # General
     add("general", "provider", "choice", "AI provider", st.provider, options=opts((p, PROVIDER_LABELS[p]) for p in PROVIDERS))
     add("general", "key_gemini", "password", "Gemini API key", "", hint="saved ✓ (khaali chhodo = wahi rahegi)"
@@ -44,7 +50,6 @@ def schema(st, extra: dict) -> list[dict]:
     add("general", "effort", "choice", "Thinking effort", st.effort, options=opts((e, e) for e in EFFORTS))
     add("general", "max_steps", "number", "Max steps per task", st.max_steps, min=5, max=150)
     add("general", "screenshots", "bool", "Screenshots bhi bhejo (zyada accurate, zyada cost)", st.screenshots)
-    add("general", "always_on_top", "bool", "Chat panel hamesha upar rahe", st.always_on_top)
     add("general", "autostart", "bool", "Windows ke saath start karo (seedha tray mein)", bool(extra.get("autostart")))
     add("general", "extra_hard_sites", "textarea", "Extra sites jo main khud karunga (comma se alag)", st.extra_hard_sites_text)
     add("general", "note_keys", "info", "", "Keys Windows login (DPAPI) se encrypt hoti hain aur isi laptop pe rehti hain.")
@@ -57,7 +62,8 @@ def schema(st, extra: dict) -> list[dict]:
         options=opts((("live", "Live (speech-to-speech)"), ("classic", "Purani voice"))))
     add("voice", "live_model", "text", "Live model", st.live_model)
     add("voice", "live_barge_in", "bool", "Beech mein bol ke rok sakun (headphones lagao)", st.live_barge_in)
-    add("voice", "voice_on", "bool", "Wake word sunte raho", st.voice_on)
+    add("voice", "voice_on", "bool", "Wake word sunte raho", st.voice_on,
+        sub="Voice sirf wake word se chalu hoti hai, mic button nahi hai")
     add("voice", "wake_phrases", "text", "Wake words (comma se alag)", st.wake_phrases_text)
     add("voice", "voice_replies", "bool", "Jawab aur reminders bol ke sunao", st.voice_replies)
     add("voice", "reply_language", "choice", "Reply language (auto = tumhari jaisi)", st.reply_language,
@@ -90,6 +96,14 @@ def schema(st, extra: dict) -> list[dict]:
     add("mcp", "note_mcp", "info", "", "Files: sirf chuna hua folder · Memory: notes graph · Browser: apna browser "
         "(pehli baar ~150 MB). Node.js chahiye; har server ~115 MB RAM. Jo tool read-only nahi, wo har baar Allow poochega.")
 
+    # System access
+    add("system", "system_tools", "bool", "Rovy files delete aur commands chala sake", st.system_tools,
+        sub="Har baar pehle tumhara Allow, phir Windows ka admin prompt")
+    add("system", "note_sys", "info", "", "Bina pooche: folders padhna, files dhoondhna, apps kholna.\n"
+        "Har baar poochke (Allow + Windows admin prompt): files delete (Recycle Bin mein jaati hain), PowerShell ya cmd "
+        "command, install, services, registry, Windows settings. Voice se \"haan\" nahi chalega, click ya type karna hoga.\n"
+        "Kabhi nahi: Windows / Program Files folders, Defender, firewall, admin prompt (UAC), boot, disk format, naya admin user.")
+
     # Look
     add("look", "ui_style", "style", "Style", st.ui_style,
         options=opts((("glass", "Glass"), ("solid", "Fast (solid)"))), sub="Glass ya solid")
@@ -98,6 +112,8 @@ def schema(st, extra: dict) -> list[dict]:
     add("look", "glass_alpha", "slider", "Glass kitna dhundhla", st.glass_alpha, min=20, max=95,
         sub="Kam = peeche ka zyada dikhega")
     add("look", "fast_on_battery", "bool", "Battery pe Fast mode (charger hatate hi solid)", st.fast_on_battery)
+    add("look", "edge_glow", "bool", "Screen ke kinaron pe glow (jab Rovy kaam kare)", st.edge_glow,
+        sub="Google Assistant jaisi patli line; amber matlab tumhara Allow chahiye")
     add("look", "accent", "swatches", "Accent colour", st.accent,
         options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Orb aur buttons ka rang")
     add("look", "note_look", "info", "", "Windows mein \"Transparency effects\" off ho toh Rovy apne aap solid rahega.")
@@ -112,7 +128,7 @@ def schema(st, extra: dict) -> list[dict]:
     # About
     add("about", "about", "info", "", f"Rovy {extra.get('version', '')} · Gemini brain · tumhara laptop, tumhare rules. "
         "Login, password, OTP aur payment hamesha tumhare: main rukta hoon aur screen nahi padhta.")
-    add("about", "hotkeys", "info", "", "Ctrl+Alt+Space = Rovy kholo · Ctrl+Alt+J = bolo · Ctrl+Alt+Q = roko · "
+    add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space bhi) · \"hi rovy\" = bolo · Ctrl+Alt+Q = roko · "
         "Esc do baar = roko · mouse top-left corner = emergency stop")
     add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "classic_settings", "label": "Purani settings window"},
                                                                 {"id": "use_classic", "label": "Purani plain windows use karo"},
@@ -152,19 +168,34 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
-                "fast_on_battery"):
+                "system_tools"):
         if key in v:
             setattr(st, key, bool(v[key]))
-    before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery)
+    before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
     for key in ("ui_style", "theme", "accent"):
         if key in v:
             setattr(st, key, str(v[key]))
     if "glass_alpha" in v:
         st.glass_alpha = _int(v["glass_alpha"], st.glass_alpha)
-    changed["look"] = before != (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery)
+    for key in ("fast_on_battery", "edge_glow"):
+        if key in v:
+            setattr(st, key, bool(v[key]))
+    changed["look"] = before != (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
     if "autostart" in v:
         changed["autostart"] = bool(v["autostart"])
     return changed
+
+
+def header(version: str, update_note: str) -> dict:
+    """Top of the Settings window: "Rovy" and "v0.7.0 · up to date ✓" (or the update note)."""
+    note = (update_note or "").strip()
+    if not note or note.startswith("Abhi ") or "latest" in note.lower() or "up to date" in note.lower():
+        status = "up to date ✓"
+    elif note.startswith("✓ Update ho gaya"):
+        status = "abhi update hua ✓"
+    else:
+        status = note[:40]
+    return {"name": "Rovy", "version": f"v{version}", "status": status}
 
 
 def look(st, dark: bool, glass: bool) -> dict:

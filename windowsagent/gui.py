@@ -1,8 +1,10 @@
 """L4: Rovy's windows (glass WebView UI in gui_web.py, the old wx chat window as a fallback), the tray, the status pill, hotkeys, voice, reminders and settings (wxPython).
 
-Ctrl+Alt+Space  show the chat (works from any app)
-Ctrl+Alt+J      talk now (push-to-talk)
-Ctrl+Alt+Q      stop the agent (also: Esc twice, moving the mouse yourself, "Hey Rovy stop")
+Glass UI (0.7.0):
+Alt+Space       type bar at the top (Ctrl+Alt+Space too)   "hi rovy" / "hey rovy"  voice
+Ctrl+Alt+Q      stop the agent (also: Esc twice, moving the mouse yourself, "hi rovy stop")
+Start menu / tray click  the main window (Settings + History)
+Old plain windows: Ctrl+Alt+Space chat, Ctrl+Alt+J talk.
 Mouse to the top-left corner of the screen  emergency stop"""
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from pathlib import Path
 import wx
 
 from . import APP_NAME, VERSION
-from . import autostart as AS, glass as GL, webui as WU
+from . import autostart as AS, glass as GL, history as HI, sysaccess as SA, webui as WU
 from . import gate as G
 from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
@@ -33,7 +35,8 @@ from .memory import MemoryStore
 from .reminders import ReminderService, ReminderStore
 from .skills import SkillLibrary
 
-HK_SHOW, HK_STOP, HK_TALK = 101, 102, 103
+HK_SHOW, HK_STOP, HK_TALK, HK_BAR = 101, 102, 103, 104
+OPEN_REQUEST = "open-request"  # a second start touches this file; the running Rovy opens its window
 STOP_WORDS = {"stop", "ruko", "ruk jao", "bas", "band karo", "cancel", "stop karo", "rehne do"}
 COLORS = {"user": wx.Colour(30, 90, 200), "agent": wx.Colour(20, 20, 20), "action": wx.Colour(110, 110, 110),
           "system": wx.Colour(140, 90, 0), "error": wx.Colour(190, 30, 30)}
@@ -826,6 +829,9 @@ class AgentApp(wx.App):
         self.device = WindowsDevice()
         folder = app_dir()
         self.memory = MemoryStore(folder)
+        self.history = HI.HistoryStore(folder)
+        self.hist_id = None  # the History item of the running task
+        self.glow = None
         self.reminder_store = ReminderStore(folder)
         self.skills = SkillLibrary(folder / "skills")
         self.arranger = WindowArranger(W.LayoutBackend())
@@ -844,7 +850,9 @@ class AgentApp(wx.App):
                               status=lambda s: wx.CallAfter(self._status, s),
                               arranger=self.arranger, memory=self.memory, reminder_store=self.reminder_store,
                               skills=self.skills, interrupt=self.watcher, calendar=self.calendar,
-                              mcp=self.mcp, overlay=OverlayProxy(self))
+                              mcp=self.mcp, overlay=OverlayProxy(self), system=SA.Elevated(folder / "elevated"))
+        self.loop.own_dirs = (str(folder), str(updater.app_root()))
+        self.loop.on_admin = lambda what, badge: wx.CallAfter(self._admin_note, what, badge)
         self.instant = I.InstantRunner(WindowsSystem(self.device, self.arranger), self.arranger, self.memory,
                                        self.reminder_store, calendar=self.calendar,
                                        confirm=lambda q: self.gate.confirm(q) == G.ALLOW)
@@ -867,7 +875,7 @@ class AgentApp(wx.App):
             try:
                 from . import gui_web
                 if gui_web.available():
-                    self.frame = gui_web.PanelFrame(self)
+                    self.frame = gui_web.Host(self)
                     self.pill = gui_web.PillFrame(self)
                     self.web = True
             except Exception:  # noqa: BLE001 - any WebView2 trouble: the old windows still work
@@ -876,14 +884,21 @@ class AgentApp(wx.App):
         if not self.web:
             self.frame = ChatFrame(self)
             self.pill = StatusPill()
+            self.frame.RegisterHotKey(HK_SHOW, wx.MOD_CONTROL | wx.MOD_ALT, wx.WXK_SPACE)
+            self.frame.RegisterHotKey(HK_STOP, wx.MOD_CONTROL | wx.MOD_ALT, ord("Q"))
+            self.frame.RegisterHotKey(HK_TALK, wx.MOD_CONTROL | wx.MOD_ALT, ord("J"))
         else:
-            self.frame.Bind(wx.EVT_HOTKEY, lambda e: self.show_chat(from_hotkey=True), id=HK_SHOW)
+            # 0.7.0: Alt+Space = type bar (takes it over from Windows' window menu), no push-to-talk:
+            # voice starts only from the wake word
+            self.frame.Bind(wx.EVT_HOTKEY, lambda e: self.open_bar(from_hotkey=True), id=HK_BAR)
+            self.frame.Bind(wx.EVT_HOTKEY, lambda e: self.open_bar(from_hotkey=True), id=HK_SHOW)
             self.frame.Bind(wx.EVT_HOTKEY, lambda e: self.stop("Stopped with Ctrl+Alt+Q"), id=HK_STOP)
-            self.frame.Bind(wx.EVT_HOTKEY, lambda e: self.voice.listen(), id=HK_TALK)
+            self.alt_space = self.frame.RegisterHotKey(HK_BAR, wx.MOD_ALT, wx.WXK_SPACE)
+            self.frame.RegisterHotKey(HK_SHOW, wx.MOD_CONTROL | wx.MOD_ALT, wx.WXK_SPACE)
+            self.frame.RegisterHotKey(HK_STOP, wx.MOD_CONTROL | wx.MOD_ALT, ord("Q"))
+            from .edgeglow import EdgeGlow
+            self.glow = EdgeGlow(lambda: self.settings.edge_glow, capture_ok=bool(self.shots_dir))
         self.device.before_input = self.pill.avoid
-        self.frame.RegisterHotKey(HK_SHOW, wx.MOD_CONTROL | wx.MOD_ALT, wx.WXK_SPACE)
-        self.frame.RegisterHotKey(HK_STOP, wx.MOD_CONTROL | wx.MOD_ALT, ord("Q"))
-        self.frame.RegisterHotKey(HK_TALK, wx.MOD_CONTROL | wx.MOD_ALT, ord("J"))
         self.tray = None
         try:
             from .gui_web import Tray
@@ -891,18 +906,21 @@ class AgentApp(wx.App):
         except Exception:  # noqa: BLE001 - no tray: closing the window still keeps Rovy running
             self.tray = None
         self.fg_timer = wx.Timer()
-        self.fg_timer.Bind(wx.EVT_TIMER, lambda e: self.device.note_foreground(W.foreground()))
+        self.fg_timer.Bind(wx.EVT_TIMER, lambda e: self._tick())
         self.fg_timer.Start(400)
         self._glass_now = self.glass_on()
         self.look_timer = wx.Timer()  # charger out / Transparency effects off: switch to solid
         self.look_timer.Bind(wx.EVT_TIMER, lambda e: self._check_look())
         self.look_timer.Start(30_000)
         self.from_hotkey = False
-        if "--background" not in sys.argv:
-            self.frame.Show()
-            W.exclude_from_capture(self.frame.GetHandle())
+        if "--background" not in sys.argv and not self.shots_dir:
             if self.web:
-                self.frame.apply_look()
+                self.open_settings("history")
+            else:
+                self.frame.Show()
+                W.exclude_from_capture(self.frame.GetHandle())
+        elif not self.web and self.shots_dir:
+            self.frame.Show()
         self._welcome()
         self._after_update()
         threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
@@ -920,6 +938,83 @@ class AgentApp(wx.App):
     # --- small helpers used by both UIs
     def log(self, kind: str, text: str):
         self.frame.add(kind, text)
+
+    def _tick(self):
+        self.device.note_foreground(W.foreground())
+        req = app_dir() / OPEN_REQUEST
+        if req.exists():  # Rovy started again from the Start menu while already running
+            try:
+                req.unlink()
+            except OSError:
+                pass
+            self.show_chat()
+
+    # --- 0.7.0 glass UI: no chat panel, messages go to the bar / pill / Settings / History
+    def on_message(self, kind: str, text: str):
+        """Host.add() lands here (web UI only)."""
+        if kind == "action":
+            self.pill_step(text)
+        elif kind == "agent":
+            self.pill.show_answer(text)
+        elif kind == "error":
+            self.pill.show_answer(text, error=True)
+            if self.tray and not self.pill.IsShown():
+                self.tray.notify(APP_NAME, text[:200])
+        elif kind == "system":
+            if self.settings_win:
+                try:
+                    self.settings_win.toast(text)
+                    return
+                except RuntimeError:
+                    self.settings_win = None
+            if self.pill.bar and not self.loop.running:
+                self.pill.show_answer(text)
+
+    def say_ui(self, text: str):
+        """A short reply to him wherever he's looking (bar / pill, or the chat in the old UI)."""
+        if self.web:
+            self.pill.show_answer(text)
+        else:
+            self.frame.add("system", text)
+
+    def glow_for(self, pill):
+        if not self.glow:
+            return
+        if not pill.IsShown():
+            self.glow.set("off")
+        elif pill.mode == "waiting" or pill.wait:
+            self.glow.set("waiting")
+        elif pill.mode in ("listening", "speaking"):
+            self.glow.set("listening")
+        elif pill.mode in ("working", "thinking") or pill.bar:
+            self.glow.set("active")
+        else:
+            self.glow.set("off")
+
+    def open_bar(self, from_hotkey: bool = False):
+        if not self.web:
+            self.show_chat(from_hotkey)
+            return
+        # opened from another app: "this"/"here" in the next task means that app
+        self.from_hotkey = from_hotkey and W.root(W.foreground()) not in (W.root(self.pill.GetHandle()),)
+        self.pill.open_bar()
+        if self.mcp.path.exists() and not self.mcp.started:
+            self.start_mcp()
+
+    def history_rows(self) -> list[dict]:
+        import datetime as _dt
+        return HI.rows(self.history, _dt.datetime.now())
+
+    def _history_changed(self):
+        if self.settings_win:
+            try:
+                self.settings_win.refresh_history()
+            except (RuntimeError, AttributeError):
+                pass
+
+    def _admin_note(self, what: str, badge: str):
+        self.history.add(what.splitlines()[0], "admin", "", badge)
+        self._history_changed()
 
     def glass_on(self) -> bool:
         if self.web and self.shots_dir and os.environ.get("ROVY_FORCE_GLASS") == "1":
@@ -947,6 +1042,8 @@ class AgentApp(wx.App):
     def pill_step(self, text: str):
         if self.loop.running:
             self.pill.step(text)
+            if self.glow:
+                self.glow_for(self.pill)
 
     def _ensure_start_menu(self):
         if getattr(sys, "frozen", False):
@@ -975,6 +1072,92 @@ class AgentApp(wx.App):
         self.settings._set("last_update", None)
 
     def _take_shots(self):  # pragma: no cover - CI only
+        if self.web:
+            return self._take_shots_web()
+        return self._take_shots_classic()
+
+    def _take_shots_web(self):  # pragma: no cover - CI only
+        """0.7.0 CI screenshots of the real windows + a real Alt+Space keystroke test:
+        1 type bar with answer + edge glow, 2 admin Allow card (amber glow), 3 "hi rovy" pill,
+        4 main window (Settings > History)."""
+        from PIL import ImageGrab
+        out = Path(self.shots_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        info = {"alt_space_registered": bool(getattr(self, "alt_space", False))}
+        p = self.pill
+
+        def screen(name):
+            wx.SafeYield()
+            ImageGrab.grab(all_screens=True, include_layered_windows=True).save(out / name)
+
+        def step(i=0):
+            if i == 0:
+                # real keys: Alt+Space -> hotkey -> bar; then typing goes into the page; Enter -> instant reply
+                W.press_combo("alt+space")
+                wx.CallLater(1500, step, 1)
+            elif i == 1:
+                info["bar_open_after_alt_space"] = bool(p.IsShown() and p.bar)
+                info["bar_focused"] = W.root(W.foreground()) == W.root(p.GetHandle())
+                try:
+                    W.type_unicode("time kya hai")
+                    W.press_combo("enter")
+                except Exception as ex:  # noqa: BLE001
+                    info["typed_error"] = repr(ex)
+                wx.CallLater(2500, step, 2)
+            elif i == 2:
+                rows = self.history_rows()
+                info["typed_ok"] = bool(rows and rows[0]["text"] == "time kya hai")
+                info["reply"] = (rows[0]["reply"] if rows else "")[:80]
+                info["answer_shown"] = p.answer[:80]
+                info["glow"] = self.glow.state if self.glow else None
+                # the mockup's scene: steps + a file list under the bar
+                p.bar, p.text, p.mode = True, "downloads mein 1 mahine se purani zip files dikhao", "done"
+                p.steps = ["Downloads folder padha (412 files)", "30 din se purani .zip chuni"]
+                p.show_answer("6 zip files mili, total 1.8 GB:\n- Rovy-0.4.0-portable.zip | 48 MB · 2 Nov\n"
+                              "- dataset-ptbxl.zip | 1.2 GB · 14 Oct\n- slides-week3.zip | 22 MB · 9 Oct\n"
+                              "Delete karna ho toh bolo: pehle poochunga, phir Windows ka admin prompt aayega.")
+                p._push(set_input=True)
+                wx.CallLater(2500, step, 3)
+            elif i == 3:
+                screen("1-typebar.png")
+                info["glow_typebar"] = self.glow.state if self.glow else None
+                p.steps = []
+                p.answer = ""
+                p.text = "wo 6 zip files delete kar do"
+                p.show_wait("admin", "Ye 6 cheezein Recycle Bin mein bhejun? (1.8 GB)\n"
+                            "C:\\Users\\dev\\Downloads\\Rovy-0.4.0-portable.zip\n"
+                            "C:\\Users\\dev\\Downloads\\dataset-ptbxl.zip\n… +4 aur\nTask: wo 6 zip files delete kar do", False)
+                p._push(set_input=True)
+                wx.CallLater(2500, step, 4)
+            elif i == 4:
+                screen("2-allow-admin.png")
+                info["glow_admin"] = self.glow.state if self.glow else None
+                p.finish()
+                p.voice("Sun raha hoon…")
+                p.transcript("kal subah 7 baje ka reminder laga do")
+                wx.CallLater(2500, step, 5)
+            elif i == 5:
+                screen("3-wakeword.png")
+                info["glow_voice"] = self.glow.state if self.glow else None
+                p.finish()
+                self.history.add("6 zip files Recycle Bin mein bheji", "admin", "", "Allowed")
+                self.open_settings("history")
+                wx.CallLater(3500, step, 6)
+            elif i == 6:
+                screen("4-settings-history.png")
+                info["glow_after"] = self.glow.state if self.glow else None
+                info["web"] = self.web
+                info["tray"] = bool(self.tray and self.tray.IsIconInstalled())
+                info["version"] = VERSION
+                info["app_dir"] = str(app_dir())
+                info["wake"] = self.settings.wake_phrases_text
+                info["voice_on"] = self.settings.voice_on
+                info["history_rows"] = len(self.history_rows())
+                print("SHOTS_INFO", json.dumps(info))
+                self.quit()
+        step()
+
+    def _take_shots_classic(self):  # pragma: no cover - CI only
         """CI screenshots of the real windows: pill listening, task card with Allow, chat panel, settings."""
         from PIL import ImageGrab
         out = Path(self.shots_dir)
@@ -1054,6 +1237,16 @@ class AgentApp(wx.App):
         step()
 
     def _welcome(self):
+        if self.web:
+            if NEEDS_KEY[self.settings.provider] and not self.settings.api_key(self.settings.provider) and not self.shots_dir:
+                self.open_settings("general")
+                wx.CallLater(1500, lambda: self.settings_win and self.settings_win.toast(
+                    f"Pehle {self.settings.provider_name} API key daalo, phir Save."))
+            elif self.tray and self.settings.tray_tips < 1 and not self.shots_dir:
+                self.settings.tray_tips = 1
+                wx.CallLater(2500, self.tray.notify, f"{APP_NAME} {VERSION} ready",
+                             "Alt+Space = type karo · \"hi rovy\" = bolo · tray icon = Settings aur History")
+            return
         f = self.frame
         f.add("system", f"{APP_NAME} {VERSION}. Bolo ya likho kya karna hai, jaise \"Chrome mein IRCTC train timings search karo\".")
         f.add("system", "Ctrl+Alt+Space = Rovy kholo · Ctrl+Alt+J = bolo · Ctrl+Alt+Q ya Esc do baar = roko. "
@@ -1079,6 +1272,17 @@ class AgentApp(wx.App):
     def _on_wait(self, kind, message, soft):
         self.frame.show_wait(kind, message, soft)
         self.pill.show_wait(kind, message, soft)
+        if self.web:
+            if kind == "ask":
+                self.pill.open_bar()  # he types the answer in the bar
+                self.speaker.say(message)
+            elif kind == "confirm":
+                self.speaker.say("Allow karun? " + message.splitlines()[0])
+            elif kind == "admin":
+                self.speaker.say("Admin wala kaam hai. Screen pe dekh ke Allow dabao.")
+            elif self.tray and kind == "handoff":
+                self.tray.notify(f"{APP_NAME}: tumhari baari", message[:200])
+            return
         if kind == "handoff":
             self.frame.add("system", "Tumhari baari: " + message)
             if not self.frame.IsShown():
@@ -1100,14 +1304,23 @@ class AgentApp(wx.App):
     def _finished(self, summary, ok):
         if summary:
             self.speaker.say(summary)
+        if self.hist_id is not None:
+            self.history.update(self.hist_id, reply=summary or ("Ho gaya" if ok else "Ruk gaya"))
+            self.hist_id = None
+            self._history_changed()
         if self.last_spoken:
             self.last_spoken = False
             self.voice.follow_up()
         self.frame.set_running(False)
         self.frame.hide_wait()
-        self.pill.finish()
         if self.tray:
             self.tray.set_tip("Ready")
+        if self.web:
+            self.pill.wait = None
+            self.pill.title = APP_NAME
+            self.pill.show_answer(summary or ("Ho gaya." if ok else "Ruk gaya."), error=not ok)
+            return
+        self.pill.finish()
         self.show_chat()
 
     # --- user actions
@@ -1131,7 +1344,7 @@ class AgentApp(wx.App):
             if I.normalize(text) in STOP_WORDS:
                 self.stop("Stopped by you")
                 return
-            self.frame.add("system", "Pichla kaam abhi chal raha hai. Pehle Stop dabao, ya wait karo.")
+            self.say_ui("Pichla kaam abhi chal raha hai. Pehle Stop dabao, ya wait karo.")
             return
         action = I.parse(text)
         if action is not None:
@@ -1154,6 +1367,8 @@ class AgentApp(wx.App):
             self._start_loop(text)
             return
         self.memory.log_request(text)
+        self.history.add(text, "voice" if self.last_spoken else "bar", reply)
+        self._history_changed()
         self.frame.add("user", text)
         self.frame.add("agent", "⚡ " + reply)
         self.speaker.say(reply)
@@ -1162,6 +1377,8 @@ class AgentApp(wx.App):
             self.voice.follow_up()
 
     def _start_loop(self, text: str):
+        self.hist_id = self.history.add(text, "voice" if self.last_spoken else "bar", "…")
+        self._history_changed()
         self.frame.set_running(True)
         self.pill.task(text)
         self.loop.start(text, from_current_window=self.from_hotkey)
@@ -1175,6 +1392,8 @@ class AgentApp(wx.App):
             wx.CallLater(2500, self._hide_pill_if_idle)
 
     def _hide_pill_if_idle(self):
+        if self.web and (self.pill.bar or self.pill.answer):
+            return  # the type bar / a fresh answer has its own way out (Esc, click away, timer)
         if not self.loop.running and not self.voice.listening.is_set() and not self.gate.waiting:
             self.pill.finish()
 
@@ -1182,6 +1401,8 @@ class AgentApp(wx.App):
         text = item.get("text") or "Reminder"
         late = " (thoda late, app band tha)" if item.get("missed") else ""
         self.frame.add("agent", f"⏰ Yaad dila raha hoon: {text}{late}")
+        self.history.add(text, "reminder", "⏰ yaad dilaya" + late)
+        self._history_changed()
         if self.tray:
             self.tray.notify(f"{APP_NAME} reminder", text)
         else:
@@ -1191,7 +1412,7 @@ class AgentApp(wx.App):
             except Exception:
                 pass
         self.speaker.say(f"Yaad dila raha hoon: {text}")
-        if not self.frame.IsShown():
+        if not self.web and not self.frame.IsShown():
             self.frame.ShowWithoutActivating()
 
     def answer(self, a: str):
@@ -1203,6 +1424,9 @@ class AgentApp(wx.App):
             self.loop.stop(reason)
 
     def show_chat(self, from_hotkey: bool = False):
+        if self.web:  # 0.7.0: the main window is Settings (History first)
+            self.open_settings("history")
+            return
         # Opened with the hotkey from another app: "this"/"here" in the next task means that app.
         self.from_hotkey = from_hotkey and W.root(W.foreground()) != W.root(self.frame.GetHandle())
         self.frame.Show()
@@ -1217,12 +1441,13 @@ class AgentApp(wx.App):
             self.start_mcp()
 
     def hide_chat(self):
-        self.frame.Hide()
+        if not self.web:
+            self.frame.Hide()
         n = self.settings.tray_tips
         if self.tray and n < 3:
             self.settings.tray_tips = n + 1
             self.tray.notify(f"{APP_NAME} background mein chal raha hai",
-                             "Tray icon se kholo, Ctrl+Alt+Space dabao, ya wake word bolo. Band karna ho toh tray > Quit.")
+                             "Alt+Space = type karo, \"hi rovy\" = bolo, tray icon = Settings. Band karna ho toh tray > Quit.")
 
     def toggle_wake(self):
         self.settings.voice_on = not self.settings.voice_on
@@ -1242,16 +1467,26 @@ class AgentApp(wx.App):
             return
         if self.settings_win:
             try:
+                self.settings_win.Show()
+                self.settings_win.Iconize(False)
                 self.settings_win.Raise()
+                self.settings_win.go(section)
+                W.force_foreground(self.settings_win.GetHandle())
                 return
             except RuntimeError:
                 self.settings_win = None
         from .gui_web import SettingsFrame
         w = self.settings_win = SettingsFrame(self, section)
-        w.Bind(wx.EVT_WINDOW_DESTROY, lambda e: (setattr(self, "settings_win", None) if e.GetWindow() is w else None, e.Skip()))
+        w.Bind(wx.EVT_WINDOW_DESTROY, lambda e: (self._settings_gone(w) if e.GetWindow() is w else None, e.Skip()))
         w.Show()
         w.apply_look()
         W.force_foreground(w.GetHandle())
+
+    def _settings_gone(self, w):
+        if self.settings_win is w:
+            self.settings_win = None
+            if not self.shots_dir:
+                self.hide_chat()  # first few times: "Rovy tray mein chal raha hai"
 
     def cal_status(self) -> str:
         a = self.gauth
@@ -1264,18 +1499,21 @@ class AgentApp(wx.App):
     def settings_extra(self) -> dict:
         return {"autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
                 "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Abhi {VERSION}",
-                "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()]}
+                "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows()}
 
     def save_settings(self, values: dict):
         old_ontop = self.settings.always_on_top
         ch = WU.apply(self.settings, values)
         if ch["autostart"] is not None and ch["autostart"] != AS.is_on():
             AS.set_on(ch["autostart"], launch_command())
-        if self.settings.always_on_top != old_ontop:
+        if self.settings.always_on_top != old_ontop and not self.web:
             self.apply_on_top()
         if ch["look"]:
             self._glass_now = self.glass_on()
             self.refresh_look()
+            if self.glow:
+                self.glow.state = "?"  # rebuild with the new setting
+                self.glow_for(self.pill)
         self.voice.apply_settings(restart=True)
         self.log("system", "Settings save ho gayi.")
 
@@ -1366,6 +1604,10 @@ class AgentApp(wx.App):
             self.settings._set("ui", "classic")
             say("Agli baar Rovy purani plain windows mein khulega. Wapas glass ke liye: Settings > General > "
                 "\"Naya glass look\" tick karo.")
+        elif aid == "history_clear":
+            self.history.clear()
+            win.refresh_history()
+            say("History saaf ho gayi.")
         elif aid == "quit":
             self.quit()
 
@@ -1447,8 +1689,13 @@ class AgentApp(wx.App):
             self.mcp.stop()
         except Exception:
             pass
-        for hk in (HK_SHOW, HK_STOP, HK_TALK):
-            self.frame.UnregisterHotKey(hk)
+        for hk in (HK_SHOW, HK_STOP, HK_TALK, HK_BAR):
+            try:
+                self.frame.UnregisterHotKey(hk)
+            except Exception:  # noqa: BLE001 - not registered in this UI
+                pass
+        if self.glow:
+            self.glow.destroy()
         if self.tray:
             self.tray.RemoveIcon()
             self.tray.Destroy()
@@ -1518,7 +1765,8 @@ class AgentApp(wx.App):
     def _restart(self, v: str):
         self._note_update(v)
         self.frame.add("system", f"Updated to {v}. Restart ho raha hoon…")
-        args = launch_command() + (["--background"] if not self.frame.IsShown() else [])
+        shown = self.settings_win is not None if self.web else self.frame.IsShown()
+        args = launch_command() + (["--background"] if not shown else [])
         subprocess.Popen(args, creationflags=0x00000008)  # DETACHED_PROCESS
         wx.CallLater(500, self.quit)
 
@@ -1535,6 +1783,11 @@ def _single_instance() -> bool:
     _MUTEX = k32.CreateMutexW(None, False, "Local\\Rovy-single-instance")
     if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
         return True
+    if "--background" not in sys.argv:
+        try:  # the running Rovy (glass UI) sees this within a second and opens its main window
+            (app_dir() / OPEN_REQUEST).write_text("1", "utf-8")
+        except OSError:
+            pass
     hwnd = ctypes.windll.user32.FindWindowW(None, APP_NAME) or ctypes.windll.user32.FindWindowW(None, f"{APP_NAME} {VERSION}")
     if hwnd:
         ctypes.windll.user32.ShowWindow(hwnd, 5)  # SW_SHOW

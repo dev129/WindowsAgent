@@ -16,7 +16,8 @@ class UserGate:
     def __init__(self, on_wait: Callable[[str, str, bool], None] | None = None,
                  on_done: Callable[[], None] | None = None):
         """on_wait(kind, message, soft) is called on the agent thread when a wait starts;
-        kind is "handoff", "confirm" or "ask". on_done() when it ends."""
+        kind is "handoff", "confirm", "admin" (a system action that then needs Windows' admin prompt;
+        only a click or a typed answer counts, never a spoken "haan") or "ask". on_done() when it ends."""
         self.on_wait = on_wait or (lambda k, m, s: None)
         self.on_done = on_done or (lambda: None)
         self._cv = threading.Condition()
@@ -44,8 +45,9 @@ class UserGate:
         allowed = {CONTINUE, SAFE_OVERRIDE} if soft else {CONTINUE}
         return self._wait("handoff", reason, soft, HANDOFF_TIMEOUT, allowed)[0]
 
-    def confirm(self, what: str) -> str:
-        ans = self._wait("confirm", what, False, CONFIRM_TIMEOUT, {ALLOW, DENY})[0]
+    def confirm(self, what: str, kind: str = "confirm") -> str:
+        kind = "admin" if kind == "admin" else "confirm"
+        ans = self._wait(kind, what, False, CONFIRM_TIMEOUT, {ALLOW, DENY})[0]
         return DENY if ans == TIMEOUT else ans
 
     def ask(self, question: str) -> str | None:

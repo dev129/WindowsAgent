@@ -2,7 +2,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const send = (o) => { try { window.rovy.postMessage(JSON.stringify(o)); } catch (e) { console.log("rovy>", o); } };
-const VIEW = new URLSearchParams(location.search).get("view") || "chat";
+const VIEW = new URLSearchParams(location.search).get("view") || "settings";
 document.body.dataset.view = VIEW;
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 
@@ -19,27 +19,7 @@ function setLook(l) {
   r.setProperty("--a1", l.accent[0]); r.setProperty("--a2", l.accent[1]);
 }
 
-// ---------------------------------------------------------------- chat
-const MAX = 250;
-function addMsg(kind, text) {
-  const box = $("msgs");
-  const d = document.createElement("div");
-  d.className = "m " + kind;
-  d.innerHTML = linkify(text);
-  box.appendChild(d);
-  while (box.children.length > MAX) box.removeChild(box.firstChild);
-  box.scrollTop = box.scrollHeight;
-}
-const STATE_COLORS = { ready: "#69db7c", listening: "#74c0fc", thinking: "#ffd43b", speaking: "#b197fc", working: "#91a7ff", waiting: "#ffa94d", error: "#ff8787" };
-function setState(state, label) {
-  $("state").textContent = label;
-  $("dot").style.background = STATE_COLORS[state] || STATE_COLORS.ready;
-  $("dot").style.color = STATE_COLORS[state] || STATE_COLORS.ready;
-  const live = state === "listening" || state === "speaking";
-  $("orb1").classList.toggle("live", live); $("orb2").classList.toggle("live", live);
-}
-function setRunning(on) { $("stop").style.display = on ? "" : "none"; $("send").style.display = on ? "none" : ""; }
-
+// ---------------------------------------------------------------- shared
 function buttons(box, list) {
   box.innerHTML = "";
   for (const b of list) {
@@ -51,62 +31,107 @@ function buttons(box, list) {
   }
 }
 function waitButtons(kind, soft) {
+  if (kind === "admin") return [{ label: "Mat karo", v: "deny" }, { label: "Haan, admin se karo", v: "allow", primary: true }];
   if (kind === "confirm") return [{ label: "Mat karo", v: "deny" }, { label: "Haan, karo", v: "allow", primary: true }];
   if (kind === "handoff") return (soft ? [{ label: "Screen safe hai", v: "safe" }] : []).concat([{ label: "Ho gaya, aage badho", v: "continue", primary: true }]);
   return [];
 }
+// -> [question, detail, command box text]
 function waitText(kind, message) {
-  if (kind === "confirm") return ["Ye karun?", message];
-  if (kind === "handoff") return ["Tumhari baari", message + "\nMain screen nahi padh raha. Khud karo, phir Continue dabao."];
-  return ["Sawaal", message + "\nNeeche jawab likho aur Send dabao."];
-}
-function showWait(kind, message, soft) {
-  const [q, d] = waitText(kind, message);
-  $("wq").textContent = q; $("wd").textContent = d;
-  buttons($("wb"), waitButtons(kind, soft));
-  $("wait").classList.add("show");
-  if (kind === "ask") $("inp").focus();
-}
-
-function submit() {
-  const t = $("inp").value.trim();
-  if (!t) return;
-  $("inp").value = "";
-  send({ a: "submit", text: t });
+  const lines = String(message || "").split("\n");
+  if (kind === "admin") {
+    const task = lines.filter((l) => l.startsWith("Task: "));
+    const body = lines.slice(1).filter((l) => !l.startsWith("Task: "));
+    return [lines[0], "Haan dabane ke baad Windows ka admin prompt aayega, wahan bhi tum hi OK karoge." + (task.length ? "\n" + task[0] : ""), body.join("\n")];
+  }
+  if (kind === "confirm") return ["Ye karun?", message, ""];
+  if (kind === "handoff") return ["Tumhari baari", message + "\nMain screen nahi padh raha. Khud karo, phir Continue dabao.", ""];
+  return ["Sawaal", message + "\nUpar bar mein jawab likho aur Enter dabao.", ""];
 }
 
-// ---------------------------------------------------------------- pill
+// ---------------------------------------------------------------- pill + type bar
+let BAR = false;
 function wave() { const w = $("wave"); w.innerHTML = ""; for (let i = 0; i < 12; i++) { const b = document.createElement("b"); b.style.animationDelay = (i * 0.07) + "s"; w.appendChild(b); } }
 function pillSize() { requestAnimationFrame(() => send({ a: "size", h: Math.ceil($("pill").scrollHeight) })); }
+function renderAnswer(text, error) {
+  const box = $("pans"); box.innerHTML = "";
+  box.classList.toggle("err", !!error);
+  if (!text) return;
+  const rows = [];
+  let para = [];
+  const flush = () => { if (para.length) { const d = document.createElement("div"); d.className = "p"; d.innerHTML = linkify(para.join("\n")); box.appendChild(d); para = []; } };
+  for (const line of String(text).split("\n")) {
+    const m = line.match(/^\s*[-•]\s+(.*)$/);
+    if (m) {
+      flush();
+      const [left, right] = m[1].split(/\s+\|\s+/, 2);
+      const r = document.createElement("div"); r.className = "frow";
+      r.innerHTML = `<span>${linkify(left)}</span>` + (right ? `<span class="muted">${esc(right)}</span>` : "");
+      box.appendChild(r);
+    } else para.push(line);
+  }
+  flush();
+}
 function setPill(p) {
   const b = document.body;
   for (const c of [...b.classList]) if (c.startsWith("m-")) b.classList.remove(c);
   b.classList.add("m-" + p.mode);
+  const wasBar = BAR;
+  BAR = !!p.bar;
+  b.classList.toggle("bar", BAR);
   $("porb").classList.toggle("live", p.mode === "listening" || p.mode === "speaking");
   $("ptitle").textContent = p.title || "Rovy";
   $("ptext").textContent = p.text || "";
+  if (BAR && p.text !== undefined && (!wasBar || p.set_input)) $("pin").value = p.text || "";
   $("steps").innerHTML = "";
-  for (const s of (p.steps || []).slice(-4)) { const d = document.createElement("div"); d.textContent = s; $("steps").appendChild(d); }
+  for (const s of (p.steps || []).slice(-5)) { const d = document.createElement("div"); d.textContent = s; $("steps").appendChild(d); }
+  renderAnswer(p.answer || "", p.error);
   if (p.wait) {
-    const [q, d] = waitText(p.wait.kind, p.wait.message);
+    const [q, d, cmd] = waitText(p.wait.kind, p.wait.message);
     $("pq").textContent = q; $("pd").textContent = d;
-    buttons($("pb"), p.wait.kind === "ask" ? [{ label: "Chat mein jawab do", v: "open" }] : waitButtons(p.wait.kind, p.wait.soft));
+    $("pcmd").textContent = cmd; $("pcmd").style.display = cmd ? "" : "none";
+    b.classList.toggle("admin", p.wait.kind === "admin");
+    buttons($("pb"), waitButtons(p.wait.kind, p.wait.soft));
+    if (p.wait.kind === "ask" && BAR) { $("pin").value = ""; $("pin").placeholder = "Jawab likho…"; }
+  } else {
+    b.classList.remove("admin");
+    $("pin").placeholder = "Rovy se kuch bhi kaho…";
   }
-  $("pstop").style.display = (p.mode === "waiting" && p.wait && p.wait.kind !== "handoff") ? "none" : "";
+  const busy = p.mode === "working" || p.mode === "thinking" || (p.mode === "waiting" && p.wait && p.wait.kind === "handoff");
+  $("pstop").style.display = busy ? "" : "none";
+  if (BAR && (!wasBar || p.focus)) setTimeout(() => { $("pin").focus(); $("pin").select(); }, 30);
   pillSize();
+}
+function barSubmit() {
+  const t = $("pin").value.trim();
+  if (!t) return;
+  send({ a: "submit", text: t });
 }
 
 // ---------------------------------------------------------------- settings
-let FIELDS = [], VALUES = {}, SECTION = "general", SECTIONS = [];
+let FIELDS = [], VALUES = {}, SECTION = "history", SECTIONS = [], NO_SAVE = [];
 function renderNav() {
   const nav = $("nav");
   nav.querySelectorAll("button").forEach((b) => b.remove());
   for (const [id, title] of SECTIONS) {
     const b = document.createElement("button");
     b.textContent = title; b.className = id === SECTION ? "on" : "";
-    b.onclick = () => { SECTION = id; renderNav(); renderForm(); };
+    b.onclick = () => { SECTION = id; renderNav(); renderForm(); if (id === "history") send({ a: "history" }); };
     nav.appendChild(b);
   }
+  $("save").style.display = NO_SAVE.includes(SECTION) ? "none" : "";
+}
+function history(rows) {
+  const c = document.createElement("div"); c.className = "hist";
+  if (!rows.length) { c.innerHTML = '<div class="empty muted">Abhi kuch nahi. Alt+Space dabao ya "hi rovy" bolo.</div>'; return c; }
+  for (const r of rows) {
+    const d = document.createElement("div"); d.className = "h";
+    const badge = r.badge ? `<span class="badge${/Denied|No/.test(r.badge) ? " no" : ""}">${esc(r.badge)}</span>` : "";
+    d.innerHTML = `<small class="muted">${esc(r.when)}${r.via ? " · " + esc(r.via) : ""}</small>${badge}` +
+      `<div>${linkify(r.text)}${r.reply ? ' <span class="arrow">→</span> ' + linkify(r.reply) : ""}</div>`;
+    c.appendChild(d);
+  }
+  return c;
 }
 function row(f, control, stack) {
   const d = document.createElement("div");
@@ -171,6 +196,8 @@ function renderForm() {
         b.onclick = () => { VALUES[f.key] = o.v; document.documentElement.style.setProperty("--a1", o.c1); document.documentElement.style.setProperty("--a2", o.c2); renderForm(); };
         c.appendChild(b);
       }
+    } else if (f.kind === "history") {
+      c = history(f.value || []); stack = true;
     } else if (f.kind === "info") {
       c = document.createElement("div"); c.className = "info"; c.textContent = f.value; stack = true;
     } else if (f.kind === "status") {
@@ -190,30 +217,33 @@ function renderForm() {
 }
 function setSettings(s) {
   SECTIONS = s.sections; FIELDS = s.fields; VALUES = {};
-  for (const f of FIELDS) if (f.value !== null && f.value !== undefined && !["info", "status", "buttons"].includes(f.kind)) VALUES[f.key] = f.value;
+  for (const f of FIELDS) if (f.value !== null && f.value !== undefined && !["info", "status", "buttons", "history"].includes(f.kind)) VALUES[f.key] = f.value;
   if (s.section) SECTION = s.section;
+  if (s.no_save) NO_SAVE = s.no_save;
+  if (s.header) setHeader(s.header);
   renderNav(); renderForm();
+}
+
+function setHeader(h) { $("hname").textContent = h.name; $("hver").textContent = h.version + " · " + h.status; }
+function setHistory(rows) {
+  const f = FIELDS.find((x) => x.kind === "history");
+  if (f) f.value = rows;
+  if (SECTION === "history") renderForm();
 }
 
 // ---------------------------------------------------------------- from Python
 window.rovyRecv = function (m) {
   switch (m.type) {
-    case "init":
-      setLook(m.look);
-      if (m.messages) { $("msgs").innerHTML = ""; for (const [k, t] of m.messages) addMsg(k, t); }
-      if (m.state) setState(m.state[0], m.state[1]);
-      break;
+    case "init": setLook(m.look); break;
     case "look": setLook(m.look); break;
-    case "msg": addMsg(m.kind, m.text); break;
-    case "state": setState(m.state, m.label); break;
-    case "running": setRunning(m.on); break;
-    case "wait": showWait(m.kind, m.message, m.soft); break;
-    case "wait_done": $("wait").classList.remove("show"); break;
-    case "focus": $("inp").focus(); break;
     case "pill": setPill(m.pill); break;
     case "settings": setSettings(m.settings); break;
+    case "header": setHeader(m.header); break;
+    case "history": setHistory(m.rows); break;
+    case "section": SECTION = m.section; renderNav(); renderForm(); break;
     case "status": { const el = $("st-" + m.key); if (el) el.textContent = m.text; break; }
     case "toast": toast(m.text); break;
+    case "focus": if (BAR) { $("pin").focus(); } break;
   }
 };
 
@@ -222,25 +252,18 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-href]");
   if (a) { e.preventDefault(); send({ a: "link", href: a.dataset.href }); }
 });
-for (const id of ["drag1", "drag2", "drag3"]) {
+for (const id of ["drag2", "drag3"]) {
   $(id).addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button,input")) send({ a: "drag" }); });
 }
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && VIEW !== "pill") send({ a: "hide" });
+  if (e.key !== "Escape") return;
+  if (VIEW === "pill") { if (BAR) send({ a: "hide_bar" }); }
+  else send({ a: "hide" });
 });
-if (VIEW === "chat") {
-  $("send").onclick = submit;
-  $("inp").addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-  $("orb1").onclick = $("orb2").onclick = () => send({ a: "mic" });
-  $("stop").onclick = () => send({ a: "stop" });
-  $("gear").onclick = () => send({ a: "settings" });
-  $("min").onclick = () => send({ a: "hide" });
-  $("quick").querySelectorAll("button").forEach((b) => b.onclick = () => send({ a: "submit", text: b.dataset.cmd }));
-}
 if (VIEW === "pill") {
   wave();
   $("pstop").onclick = () => send({ a: "stop" });
-  $("porb").onclick = () => send({ a: "open" });
+  $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); barSubmit(); } });
 }
 if (VIEW === "settings") {
   $("save").onclick = () => send({ a: "save", values: VALUES });

@@ -14,7 +14,7 @@ from typing import Callable, Protocol
 from . import overlay as overlay_mod
 from . import gate as G
 from . import reminders as R
-from . import safety, tools
+from . import safety, sysaccess as SA, tools
 from .llm import ApiError, Cancelled, ClaudeClient, GeminiClient, LlmClient, OllamaClient
 from .screen import Screen, UiElement
 
@@ -81,8 +81,8 @@ class _WatchedGate:
     def handoff(self, reason: str, soft: bool) -> str:
         return self._wrap(self._g.handoff, reason, soft)
 
-    def confirm(self, what: str) -> str:
-        return self._wrap(self._g.confirm, what)
+    def confirm(self, what: str, kind: str = "confirm") -> str:
+        return self._wrap(self._g.confirm, what, kind)
 
     def ask(self, question: str):
         return self._wrap(self._g.ask, question)
@@ -96,7 +96,7 @@ class AgentLoop:
     def __init__(self, settings, device: Device, gate: G.UserGate,
                  log: Callable[[str, str], None], status: Callable[[str], None],
                  clients: dict[str, LlmClient] | None = None, sleep: Callable[[float], None] = time.sleep,
-                 arranger=None, memory=None, reminder_store=None, skills=None, interrupt=None, calendar=None, mcp=None, overlay=None,
+                 arranger=None, memory=None, reminder_store=None, skills=None, interrupt=None, calendar=None, mcp=None, overlay=None, system=None,
                  now: Callable[[], _dt.datetime] = _dt.datetime.now):
         self.settings = settings
         self.device = device
@@ -106,6 +106,9 @@ class AgentLoop:
         self.interrupt = interrupt
         self.calendar = calendar
         self.mcp = mcp
+        self.system = system  # sysaccess.Elevated, or None: delete_files / run_command not available
+        self.own_dirs: tuple[str, ...] = ()  # Rovy's own folders, never deleted
+        self.on_admin: Callable[[str, str], None] = lambda what, badge: None  # history: Allowed / Denied / Done
         self.overlay = overlay  # show(shapes) / clear(), already marshalled to the GUI thread
         self.now = now
         self.log = log  # log(kind, text) kind in user/agent/action/system/error
@@ -397,9 +400,9 @@ class AgentLoop:
             return Result(f"Unknown element_id {inp.get('element_id')}. Use an id from the latest screen.\n"
                           + (screen.to_prompt_text() if screen else ""), is_error=True)
 
-        def approve(what: str) -> bool:
+        def approve(what: str, kind: str = "confirm") -> bool:
             self._status("Waiting for your Allow")
-            ans = self.gate.confirm(f"{what}\nTask: {self.task}")
+            ans = self.gate.confirm(f"{what}\nTask: {self.task}", kind)
             if ans == G.ALLOW:
                 self.log("system", "You allowed it.")
                 return True
@@ -637,6 +640,9 @@ class AgentLoop:
             return Result(f"Drew {len(shapes)} item(s). The user can see them now; finish or ask_user next "
                           f"(acting again hides the drawing).{note}")
 
+        if name in ("list_files", "delete_files", "run_command"):
+            return self._system(name, inp, approve, denied)
+
         if name == "remember":
             if self.memory is None:
                 return Result("Memory is not available here.", is_error=True)
@@ -675,6 +681,67 @@ class AgentLoop:
             return self._mcp(name, inp, approve, denied)
 
         return Result(f"Unknown tool {name}.", is_error=True)
+
+    def _system(self, name: str, inp: dict, approve, denied: Result) -> Result:
+        """Files and admin commands. Reading is free; deleting and commands need his Allow here and then
+        Windows' own admin prompt (sysaccess.Elevated). Voice "haan" doesn't count for these."""
+        if name == "list_files":
+            folder = SA.resolve_folder(str(inp.get("folder", "")))
+            if not folder.is_dir():
+                return Result(f"Folder not found: {folder}. Use downloads/desktop/documents or a full path.", is_error=True)
+            try:
+                days = max(0, int(inp.get("older_than_days", 0) or 0))
+            except (TypeError, ValueError):
+                days = 0
+            items, total, size = SA.list_files(folder, str(inp.get("pattern") or "*"), days,
+                                               bool(inp.get("recursive")), now=self.now())
+            self._act(f"{folder.name or folder} padha: {total} file(s), {SA.fmt_size(size)}")
+            return Result(f"Folder {folder}\n" + SA.describe(items, total, size))
+        if self.system is None or not getattr(self.settings, "system_tools", True):
+            return Result("System actions are switched off (Settings > System access). Tell the user.", is_error=True)
+        if name == "delete_files":
+            raw = inp.get("paths") or []
+            if isinstance(raw, str):
+                raw = [x for x in raw.split("\n") if x.strip()]
+            ok, problems = SA.plan_delete([str(x) for x in raw], own_dirs=self.own_dirs)
+            if not ok:
+                return Result("Nothing to delete. " + "; ".join(problems[:10]), is_error=True)
+            card = SA.delete_card(ok, SA.sizes_of(ok))
+            if not approve(card, "admin"):
+                self.on_admin(card.splitlines()[0], "Denied")
+                return denied
+            self._status("Windows admin prompt: wahan OK karo")
+            r = self.gate._wrap(self.system.delete, ok)  # his mouse is his while Windows asks
+            if r.cancelled:
+                self.on_admin(card.splitlines()[0], "Windows: No")
+                self._act("Windows prompt pe No: kuch delete nahi hua")
+                return Result(r.text(), is_error=True)
+            n_ok, n_missing, n_fail = SA.summarize_delete(r.output)
+            self.on_admin(f"{n_ok} cheez(ein) Recycle Bin mein bheji", "Allowed")
+            self._act(f"Recycle Bin: {n_ok} bheji" + (f", {n_fail} nahi hui" if n_fail else ""))
+            extra = ("\nSkipped: " + "; ".join(problems[:10])) if problems else ""
+            return Result(f"Sent {n_ok} to the Recycle Bin, {n_missing} already gone, {n_fail} failed.{extra}\n"
+                          + (r.error and f"Error: {r.error}\n" or "") + safety.mask_secrets(r.output[-2000:]),
+                          is_error=not r.ok)
+        # run_command
+        cmd = str(inp.get("command", "")).strip()
+        shell = "cmd" if str(inp.get("shell", "")).lower() == "cmd" else "powershell"
+        if not cmd:
+            return Result("command is required.", is_error=True)
+        why = SA.blocked_reason(cmd)
+        if why:
+            self._act(f"Command refuse kiya ({why})")
+            return Result(f"Refused by the app: this command {why}. Rovy never does that; tell the user they can do it "
+                          "themselves in Windows Security / Settings if they really want.", is_error=True)
+        card = SA.command_card(cmd, shell, str(inp.get("why", "")))
+        if not approve(card, "admin"):
+            self.on_admin(card, "Denied")
+            return denied
+        self._status("Windows admin prompt: wahan OK karo")
+        r = self.gate._wrap(self.system.run_command, cmd, shell)
+        self.on_admin(card, "Windows: No" if r.cancelled else "Allowed")
+        self._act(("Windows prompt pe No: command nahi chali" if r.cancelled else f"Admin command chali (exit {r.code})"))
+        return Result(safety.mask_secrets(r.text()), is_error=not r.ok)
 
     def _mcp(self, name: str, inp: dict, approve, denied: Result) -> Result:
         t = self.mcp.get(name)

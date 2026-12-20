@@ -459,7 +459,7 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
             self._warned = False
         if self.settings.voice_on and self.wake is None:
             self.wake = WakeListener(self.settings.wake_phrases, self._heard, self._wake_error,
-                                     lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\" (Ctrl+Alt+J = abhi bolo)."))
+                                     lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\"."))
             try:
                 self.wake.start()
             except OSError as e:
@@ -477,7 +477,7 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
     def _wake_error(self, msg: str) -> None:
         if not self._warned:
             self._warned = True
-            self.log("error", f"Wake word nahi chal raha ({msg}). Ctrl+Alt+J dabake bolo, wo chalega.")
+            self.log("error", f"Wake word nahi chal raha ({msg}). Tab tak Alt+Space dabake type karo.")
         self.wake = None
 
     def _heard(self, phrase: str) -> None:

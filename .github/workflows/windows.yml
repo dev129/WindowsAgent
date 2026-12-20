@@ -14,6 +14,9 @@ jobs:
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest -q tests
       - run: python tests/windows_smoke.py
+      - name: Admin path (run as admin, Recycle Bin)
+        timeout-minutes: 3
+        run: python tests/elevate_check.py
       - name: UI screenshots + Start menu shortcut
         timeout-minutes: 5
         run: |
