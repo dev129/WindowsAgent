@@ -31,3 +31,11 @@
 .fl .time { font-size: 12px; color: #dbe4ff; text-align: right; line-height: 1.25; }
 .fl .time b { display: block; font-size: 15px; color: #fff; font-weight: 600; }
 .blobs i { position: absolute; border-radius: 50%; filter: blur(2px); }
+/* light glass: dark text, so it reads over white pages too */
+.fl.glass-light { background: rgba(255,255,255,.55); color: #1d2433; }
+.fl.glass-light .it .tx b em { color: #3b5bdb; }
+.fl.glass-light .it .tx small, .fl.glass-light .ft, .fl.glass-light .it .k { color: #4a5368; }
+.fl.glass-light .time, .fl.glass-light .time b { color: #1d2433; }
+.fl.glass-light .q i { background: #3b5bdb; }
+.fl.glass-light .it.sel { background: rgba(92,124,250,.18); box-shadow: inset 0 0 0 1px rgba(92,124,250,.35); }
+.fl.glass-light .ft span b, .fl.glass-light .it .k span { color: #1d2433; border-color: rgba(29,36,51,.25); }
