@@ -219,7 +219,7 @@ class PillFrame(WebFrame):
     def on_action(self, m):
         a = m.get("a")
         if a == "size":
-            h = max(self.h0, min(self.FromDIP(460), int(m.get("h") or 0)))
+            h = max(self.h0, min(self.FromDIP(460), self.FromDIP(int(m.get("h") or 0))))  # page sends CSS px (DIP)
             if h != self.GetSize()[1]:
                 self.SetSize((self.w, h))
                 self._place()
@@ -406,7 +406,9 @@ class SettingsFrame(WebFrame):
         a = m.get("a")
         if a == "save":
             self.app.save_settings(m.get("values") or {})
-            self.toast("Save ho gayi ✓")
+            self.toast("Saved ✓")
+        elif a == "minimize":
+            self.Iconize(True)  # "–" minimises to the taskbar; ✕ closes to the tray
         elif a in ("close", "hide"):
             self.Destroy()  # frees the WebView's memory; Rovy keeps running in the tray
         elif a == "action":

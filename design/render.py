@@ -16,7 +16,8 @@ for page in sorted(here.glob("[0-9]*.html")):
     html = page.read_text(encoding="utf-8").replace("<!--DESKTOP-->", desktop)
     src = build / page.name
     src.write_text(html, encoding="utf-8")
-    (build / "base.css").write_bytes((here / "base.css").read_bytes())
+    for css in here.glob("*.css"):
+        (build / css.name).write_bytes(css.read_bytes())
     png = out / ("mockup-" + page.stem + ".png")
     subprocess.run([str(edge), "--headless=new", "--hide-scrollbars", "--force-device-scale-factor=1",
                     "--window-size=1366,768", "--virtual-time-budget=2000", f"--screenshot={png}",

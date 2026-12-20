@@ -262,3 +262,18 @@ mcp_client.py MCP_PRESETS (files / memory / browser), add_preset(), node_version
 - **Installer / winget**: `build/rovy.iss` (Inno Setup, per user, `%LOCALAPPDATA%\Programs\Rovy`, fixed AppId),
   `build/winget_manifest.py`. After a self-update the app writes its version into the installer's uninstall
   entry (`updater.sync_installed_version`), so winget and the built-in updater agree.
+
+## 0.7.0
+- **No chat panel.** `gui_web.Host` is a hidden frame that owns the hotkeys and keeps the old ChatFrame
+  methods; `AgentApp.on_message` sends agent answers to the pill / type bar, system notes to a Settings toast,
+  and every request + result to `history.HistoryStore` (`%APPDATA%\Rovy\history.json`, masked).
+- **Type bar:** `PillFrame.open_bar()` (Alt+Space via RegisterHotKey on the Host; Ctrl+Alt+Space too). Same
+  WebView page (`?view=pill`), body class `bar` shows the input; Enter -> `submit`, Esc -> `hide_bar`.
+- **Edge glow:** `edgeglow.EdgeGlow`, four topmost WS_EX_LAYERED|TRANSPARENT|NOACTIVATE windows fed by
+  UpdateLayeredWindow with premultiplied BGRA strips made once with Pillow; only the overall alpha pulses.
+  State follows the pill: listening / active / waiting (amber) / off.
+- **System access:** `sysaccess.Elevated` writes a throw-away script under `%APPDATA%\Rovy\elevated\job-*`
+  and starts `powershell.exe` with ShellExecuteEx verb `runas` (Windows' UAC prompt), waits, reads the output
+  file, deletes the job folder. Deletes use Microsoft.VisualBasic FileSystem ... SendToRecycleBin. The agent
+  asks with `gate.confirm(kind="admin")` first (click or typed only, not voice); `plan_delete` and
+  `blocked_reason` refuse system places and security-weakening commands before anything is shown.

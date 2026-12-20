@@ -52,7 +52,15 @@ function waitText(kind, message) {
 // ---------------------------------------------------------------- pill + type bar
 let BAR = false;
 function wave() { const w = $("wave"); w.innerHTML = ""; for (let i = 0; i < 12; i++) { const b = document.createElement("b"); b.style.animationDelay = (i * 0.07) + "s"; w.appendChild(b); } }
-function pillSize() { requestAnimationFrame(() => send({ a: "size", h: Math.ceil($("pill").scrollHeight) })); }
+function pillSize() {
+  requestAnimationFrame(() => {
+    // the content's own height (the pill fills the window, so measure it with height:auto)
+    const el = $("pill"); el.style.height = "auto";
+    const h = Math.ceil(el.getBoundingClientRect().height);
+    el.style.height = "";
+    send({ a: "size", h: h });
+  });
+}
 function renderAnswer(text, error) {
   const box = $("pans"); box.innerHTML = "";
   box.classList.toggle("err", !!error);
@@ -100,6 +108,7 @@ function setPill(p) {
   const busy = p.mode === "working" || p.mode === "thinking" || (p.mode === "waiting" && p.wait && p.wait.kind === "handoff");
   $("pstop").style.display = busy ? "" : "none";
   if (BAR && (!wasBar || p.focus)) setTimeout(() => { $("pin").focus(); $("pin").select(); }, 30);
+  else if (BAR && document.activeElement !== $("pin") && !(p.wait && p.wait.kind !== "ask")) $("pin").focus();  // a refresh never steals the typing
   pillSize();
 }
 function barSubmit() {
@@ -123,7 +132,7 @@ function renderNav() {
 }
 function history(rows) {
   const c = document.createElement("div"); c.className = "hist";
-  if (!rows.length) { c.innerHTML = '<div class="empty muted">Abhi kuch nahi. Alt+Space dabao ya "hi rovy" bolo.</div>'; return c; }
+  if (!rows.length) { c.innerHTML = '<div class="empty muted">Nothing yet. Press Alt+Space or say "Hi Rovy".</div>'; return c; }
   for (const r of rows) {
     const d = document.createElement("div"); d.className = "h";
     const badge = r.badge ? `<span class="badge${/Denied|No/.test(r.badge) ? " no" : ""}">${esc(r.badge)}</span>` : "";
@@ -268,5 +277,6 @@ if (VIEW === "pill") {
 if (VIEW === "settings") {
   $("save").onclick = () => send({ a: "save", values: VALUES });
   $("cancel").onclick = $("sclose").onclick = () => send({ a: "close" });
+  $("smin").onclick = () => send({ a: "minimize" });
 }
 send({ a: "ready", view: VIEW });

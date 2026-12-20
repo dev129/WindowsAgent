@@ -1095,6 +1095,10 @@ class AgentApp(wx.App):
                 # real keys: Alt+Space -> hotkey -> bar; then typing goes into the page; Enter -> instant reply
                 W.press_combo("alt+space")
                 wx.CallLater(1500, step, 1)
+            elif i == 15:  # second try of the typing test
+                self.pill.close_bar()
+                W.press_combo("alt+space")
+                wx.CallLater(1500, step, 1)
             elif i == 1:
                 info["bar_open_after_alt_space"] = bool(p.IsShown() and p.bar)
                 info["bar_focused"] = W.root(W.foreground()) == W.root(p.GetHandle())
@@ -1107,6 +1111,11 @@ class AgentApp(wx.App):
             elif i == 2:
                 rows = self.history_rows()
                 info["typed_ok"] = bool(rows and rows[0]["text"] == "time kya hai")
+                if not info["typed_ok"] and not info.get("retried"):
+                    info["retried"] = True
+                    info["first_try_answer"] = p.answer[:80]
+                    wx.CallLater(500, step, 15)
+                    return
                 info["reply"] = (rows[0]["reply"] if rows else "")[:80]
                 info["answer_shown"] = p.answer[:80]
                 info["glow"] = self.glow.state if self.glow else None
@@ -1493,12 +1502,12 @@ class AgentApp(wx.App):
         if a.connected:
             return "Connected ✓"
         if a.client():
-            return "Client file saved. Ab Connect dabao aur sign in karo."
-        return "Set up nahi hai (SETUP.md dekho)."
+            return "Client file saved. Now press Connect and sign in."
+        return "Not set up yet (see SETUP.md)."
 
     def settings_extra(self) -> dict:
         return {"autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
-                "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Abhi {VERSION}",
+                "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Now {VERSION}",
                 "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows()}
 
     def save_settings(self, values: dict):
@@ -1515,7 +1524,8 @@ class AgentApp(wx.App):
                 self.glow.state = "?"  # rebuild with the new setting
                 self.glow_for(self.pill)
         self.voice.apply_settings(restart=True)
-        self.log("system", "Settings save ho gayi.")
+        if not self.web:  # the glass Settings window shows its own "Saved ✓"
+            self.log("system", "Settings save ho gayi.")
 
     def settings_action(self, aid: str, values: dict, win):
         say = win.toast
@@ -1525,17 +1535,17 @@ class AgentApp(wx.App):
             try:
                 models = OllamaClient.installed_models(url)
             except Exception:
-                say(f"Ollama us address pe nahi chal raha. ollama.com se install karo, phir: ollama pull {want}")
+                say(f"Ollama isn't running at that address. Install it from ollama.com, then run: ollama pull {want}")
                 return
             have = want in models or (":" not in want and f"{want}:latest" in models)
-            say("Ollama chal raha hai. Models: " + (", ".join(models) or "abhi koi nahi") +
-                ("" if have else f"\n'{want}' download nahi hai: ollama pull {want}"))
+            say("Ollama is running. Models: " + (", ".join(models) or "none yet") +
+                ("" if have else f"\n'{want}' isn't downloaded: ollama pull {want}"))
         elif aid == "desktop_shortcut":
             say(make_desktop_shortcut())
         elif aid == "clear_keys":
             self.settings.set_api_key("claude", None)
             self.settings.set_api_key("gemini", None)
-            say("Saved keys delete ho gayi.")
+            say("Saved keys deleted.")
         elif aid == "cal_client":
             with wx.FileDialog(win, "Google OAuth client file", wildcard="JSON (*.json)|*.json",
                                style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as fd:
@@ -1544,21 +1554,21 @@ class AgentApp(wx.App):
                 try:
                     cid, sec = read_client_file(Path(fd.GetPath()).read_text("utf-8"))
                 except (OSError, ValueError, CalendarError) as ex:
-                    say(f"Ye file nahi chali: {ex}")
+                    say(f"That file didn't work: {ex}")
                     return
             self.gauth.set_client(cid, sec)
             win.status("cal_status", self.cal_status())
         elif aid == "cal_connect":
             if not self.gauth.client():
-                say("Pehle OAuth client file chuno.")
+                say("Choose the OAuth client file first.")
                 return
             import webbrowser
-            win.status("cal_status", "Browser mein sign in karo (5 min tak wait karunga)…")
+            win.status("cal_status", "Sign in in your browser (waiting up to 5 minutes)…")
 
             def work():
                 try:
                     self.gauth.connect_interactive(webbrowser.open)
-                    msg = "Google Calendar connect ho gaya. Ab bolo: \"aaj ka schedule\"."
+                    msg = "Google Calendar connected ✓ Now try: \"aaj ka schedule\"."
                 except CalendarError as ex:
                     msg = str(ex)
                 wx.CallAfter(self.log, "system", msg)
@@ -1570,7 +1580,7 @@ class AgentApp(wx.App):
         elif aid == "mcp_add":
             key = str(values.get("mcp_preset") or "")
             if key not in MCP_PRESETS:
-                say("Pehle server chuno.")
+                say("Choose a server first.")
                 return
             folder = ""
             if MCP_PRESETS[key].get("needs_folder"):
@@ -1580,34 +1590,34 @@ class AgentApp(wx.App):
                     return
                 folder = d.GetPath()
             name = add_preset(self.mcp.path, key, folder)
-            win.status("mcp_status", f"\"{name}\" add hua. Start ho raha hai…")
+            win.status("mcp_status", f"\"{name}\" added. Starting it…")
             self.settings_action("mcp_reload", values, win)
         elif aid == "node_check":
             v = node_version()
-            say(f"Node.js {v} mila ✓ MCP servers chal sakte hain." if v else
-                "Node.js nahi mila. nodejs.org se LTS install karo, phir Rovy restart karo.")
+            say(f"Node.js {v} found ✓ MCP servers can run." if v else
+                "Node.js not found. Install the LTS version from nodejs.org, then restart Rovy.")
         elif aid == "mcp_open":
             write_template(self.mcp.path)
             os.startfile(str(self.mcp.path))
         elif aid == "mcp_reload":
             if self.loop.running:
-                say("Task chal raha hai. Khatam hone ke baad reload karo.")
+                say("A task is running. Reload once it has finished.")
                 return
-            win.status("mcp_status", "MCP servers start ho rahe hain…")
+            win.status("mcp_status", "Starting MCP servers…")
             self.start_mcp(done=lambda: wx.CallAfter(lambda: win and win.status("mcp_status", self.mcp_summary())))
         elif aid == "check_updates":
-            say("Update check kar raha hoon…")
+            say("Checking for updates…")
             self.check_updates(manual=True)
         elif aid == "classic_settings":
             SettingsDialog(None, self).ShowModal()
         elif aid == "use_classic":
             self.settings._set("ui", "classic")
-            say("Agli baar Rovy purani plain windows mein khulega. Wapas glass ke liye: Settings > General > "
-                "\"Naya glass look\" tick karo.")
+            say("Next time Rovy opens in the old plain windows. To come back to glass: old Settings > General > "
+                "tick \"Naya glass look\".")
         elif aid == "history_clear":
             self.history.clear()
             win.refresh_history()
-            say("History saaf ho gayi.")
+            say("History cleared.")
         elif aid == "quit":
             self.quit()
 
@@ -1622,12 +1632,12 @@ class AgentApp(wx.App):
 
     def mcp_summary(self) -> str:
         if not self.mcp.path.exists():
-            return "Abhi koi MCP server nahi. Neeche chuno aur Add dabao."
+            return "No MCP servers yet. Choose one below and press Add."
         if not self.mcp.started:
-            return "MCP servers: start ho rahe hain (Rovy kholne pe)…"
+            return "MCP servers: starting (when Rovy opens)…"
         lines = [f"{n}: " + (f"{len(s.tools)} tools ✓" if s.session else f"error: {s.error[:80]}")
                  for n, s in self.mcp.servers.items()]
-        return "\n".join(lines) or "(koi enabled nahi)"
+        return "\n".join(lines) or "(none enabled)"
 
     # --- speech-to-speech (Gemini Live)
     def _make_live(self):

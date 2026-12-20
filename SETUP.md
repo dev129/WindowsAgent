@@ -1,4 +1,4 @@
-# Rovy 0.6.0 — setup (5 minutes)
+# Rovy 0.7.0 — setup (5 minutes)
 
 Rovy is the new name of WindowsAgent. Talk or type in Hinglish; it opens apps, reads the window, clicks
 and types for you, arranges windows, sets reminders and remembers what you tell it. Runs on a normal i5
@@ -56,8 +56,8 @@ says so and uses the classic voice for 10 minutes. Settings > Voice > **Voice en
 
 1. Windows Settings > Privacy & security > **Microphone**: turn on **Let desktop apps access your microphone**.
 2. Rovy > Settings > **Voice** > turn on **Wake word sunte raho** > Save.
-3. Say **"Hey Jarvis"**, wait for the beep, then speak, e.g. *"Chrome kholo aur YouTube pe lofi chalao"*.
-   Or press **Ctrl+Alt+J** (or the **Mic** button) and speak — no wake word needed.
+3. Say **"Hi Rovy"** (or "Hey Rovy"), wait for the beep, then speak, e.g. *"Chrome kholo aur YouTube pe lofi chalao"*.
+   From 0.7.0 voice starts only from the wake word (no mic button, no Ctrl+Alt+J). To type instead, press **Alt+Space**.
 4. Replies and reminders are spoken (Gemini voice; Windows' own voice if that fails). Turn it off with
    **Speak replies…** in the same tab.
 
@@ -68,7 +68,7 @@ asked whether the speech was meant for the assistant). Settings > Voice > **Foll
 **auto** to get replies in the language you spoke.
 
 The wake word uses Windows' built-in English speech recognizer (no download, almost no CPU). If Windows has
-no English speech recognizer, the chat says so; Ctrl+Alt+J still works. "Hey Jarvis stop" stops a task.
+no English speech recognizer, Rovy says so; Alt+Space typing still works. "Hi Rovy stop" stops a task.
 
 ## Google Calendar (read + create/move/delete, each change after your "haan")
 One-time setup, about 10 minutes, all in your own Google account (I can't do these steps for you):
@@ -124,15 +124,16 @@ Anything longer ("IRCTC pe kal ka Jaipur-Udaipur train dekho") goes to Gemini, w
 ## Using it
 | What | How |
 |---|---|
-| Open the chat from any app | **Ctrl+Alt+Space** |
-| Talk now | **Ctrl+Alt+J** or **Mic** |
-| Stop the agent | **Esc twice**, move the mouse yourself, **Ctrl+Alt+Q**, Stop, "Hey Jarvis stop", or mouse to the top-left corner |
+| Type a task from any app | **Alt+Space** (or Ctrl+Alt+Space): type, **Enter**; **Esc** closes the bar |
+| Talk | say **"Hi Rovy"** |
+| Main window (Settings, History) | Start menu > Rovy, or click the tray icon |
+| Stop the agent | **Esc twice**, move the mouse yourself, **Ctrl+Alt+Q**, Stop, "Hi Rovy stop", or mouse to the top-left corner |
 | Long tasks | every 15 steps it asks "aage badhu?" (Settings > Voice to change, 0 = never) |
-| "Do this here" | press Ctrl+Alt+Space while that app is open, then type the task |
+| "Do this here" | press Alt+Space while that app is open, then type the task |
 | Your own recipes | `%APPDATA%\Rovy\skills\<name>\SKILL.md` (see README) |
 
 **Your turn (hand-off):** on a login, password, OTP, PIN, card, bank or payment screen the agent stops
-reading the screen, the top pill turns orange and the chat shows **Continue**. Do that step yourself, then
+reading the screen, the top pill turns orange and shows **Continue**. Do that step yourself, then
 press **Continue**. **Allow / Deny:** before Send, Pay, Book, Delete, Submit or Post it asks first
 (by voice you can say "haan" / "nahi").
 
@@ -166,6 +167,23 @@ Others: **Open mcp.json** (same format as Claude Desktop), e.g.
 Each local server is its own process (the files server used about 115 MB of RAM in my test), so keep
 1-2 on 8 GB. A tool that the server doesn't mark read-only asks for your **Allow** every time. Tokens go
 only in `mcp.json` on your laptop, never in chat.
+
+## New in 0.7.0
+- **Alt+Space type bar.** Alt+Space now opens Rovy's bar instead of Windows' small window menu (move/size/close).
+  The answer and the steps show right under the bar; Esc or clicking elsewhere closes it.
+- **Edge glow.** While Rovy listens, thinks or works, a thin colour strip glows round the screen. Amber = it
+  needs your Allow. It never takes clicks and is hidden from the screenshots Rovy sends. Off: Settings > Look.
+- **Main window = Settings,** with the version on top ("v0.7.0 · up to date ✓") and a **History** page
+  with what you asked and what came back. The chat panel is gone.
+- **System access, you stay in the loop.** Rovy can read folders and list files without asking. To delete
+  files (they go to the Recycle Bin) or run a PowerShell/cmd command (installs, services, registry, Windows
+  settings) it first shows an amber card with the exact paths or command (**Mat karo / Haan, admin se karo**),
+  then Windows shows its own admin prompt, which you answer too. A spoken "haan" doesn't count for these.
+  Never touched, even with your Allow: Windows and Program Files folders, Defender, firewall, the admin
+  prompt (UAC), boot settings, disk format, new admin users, "download and run" commands.
+  Turn it all off: Settings > System access.
+- **Wake words** are now "hi rovy, hey rovy, ok rovy" (if you had changed them, yours stay) and the wake
+  word is on by default.
 
 ## Look (new in 0.6.0)
 - **Top pill** (top center): shows while Rovy listens (waveform + what you're saying), works (the last steps)

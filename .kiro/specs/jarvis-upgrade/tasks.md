@@ -71,3 +71,12 @@
 - [x] 30. Upgrade test: real 0.5.0 portable updates itself to 0.6.0 on Windows CI (_Req 22.3_)
 - [x] 31. Inno Setup installer, winget manifests, winget validate, ARP version sync (_Req 23_)
 - [ ] 32. Publish dist/latest.json 0.6.0; winget submission only after his yes
+
+## 0.7.0
+- [x] 33. Mockups for his OK (design/v07, rendered on Windows); he said "Build karo" (_Req 24-28_)
+- [x] 34. history.py + Settings History page + version header (_Req 24, 26.2, 27_)
+- [x] 35. edgeglow.py: 4 layered click-through strips, amber while waiting (_Req 25_)
+- [x] 36. Alt+Space type bar in the pill, Host replaces the chat panel, wake-word-only voice (_Req 26, 27_)
+- [x] 37. sysaccess.py + list_files / delete_files / run_command with admin Allow + UAC, Recycle Bin, refusals (_Req 28_)
+- [x] 38. Wake words "hi rovy, hey rovy, ok rovy" (schema 7), voice on by default
+- [ ] 39. Windows CI: tests, admin path, screenshots, real Alt+Space; then publish dist/latest.json 0.7.0

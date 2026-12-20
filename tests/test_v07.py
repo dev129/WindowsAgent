@@ -35,8 +35,8 @@ def test_history_add_update_rows_and_masking(tmp_path):
     rows = HI.rows(HI.HistoryStore(tmp_path), NOW)  # reloads from disk
     assert [r["text"][:8] for r in rows] == ["password", "aaj ka s"]  # newest first
     assert "AIzaSyA1234567890" not in rows[0]["text"]  # keys are masked before saving
-    assert rows[0]["reply"] == "Ho gaya" and rows[0]["badge"] == "Allowed" and rows[0]["via"] == '"hi rovy"'
-    assert rows[1]["when"] == "Kal 11:40 PM" and rows[1]["via"] == "type bar"
+    assert rows[0]["reply"] == "Ho gaya" and rows[0]["badge"] == "Allowed" and rows[0]["via"] == '"Hi Rovy"'
+    assert rows[1]["when"] == "Yesterday 11:40 PM" and rows[1]["via"] == "type bar"
     assert a == 1 and b == 2
     h.clear()
     assert HI.rows(h, NOW) == []
@@ -53,7 +53,7 @@ def test_history_keeps_last_max(tmp_path):
 
 
 def test_when_label():
-    assert HI.when_label("2026-12-20T09:20:00", NOW) == "Aaj 9:20 AM"
+    assert HI.when_label("2026-12-20T09:20:00", NOW) == "Today 9:20 AM"
     assert HI.when_label("2026-12-18T16:05:00", NOW) == "18 Dec 4:05 PM"
     assert HI.when_label("bad", NOW) == ""
 
@@ -272,9 +272,14 @@ def test_settings_sections_and_header(tmp_path):
     ch = webui.apply(st, {"edge_glow": False, "system_tools": False})
     assert ch["look"] is True and st.edge_glow is False and st.system_tools is False
     assert webui.header("0.7.0", "Abhi 0.7.0") == {"name": "Rovy", "version": "v0.7.0", "status": "up to date ✓"}
-    assert webui.header("0.7.0", "✓ Update ho gaya: Rovy 0.6.0 se 0.7.0")["status"] == "abhi update hua ✓"
+    assert webui.header("0.7.0", "✓ Update ho gaya: Rovy 0.6.0 se 0.7.0")["status"] == "just updated ✓"
+    assert webui.header("0.7.0", "Now 0.7.0")["status"] == "up to date ✓"
     about = " ".join(str(x["value"]) for x in f if x["section"] == "about")
     assert "Alt+Space" in about and "Ctrl+Alt+J" not in about
+    # Settings text is English (UK) now: no Hinglish words left in labels
+    words = " ".join(str(x.get("label", "")) + " " + str(x.get("sub", "")) for x in f).lower()
+    for hinglish in ("karo", " ko ", "jaise", "kabhi", " hai", "sunte", "saaf"):
+        assert hinglish not in words, hinglish
 
 
 # ---------------------------------------------------------------------- edge glow (pure parts)

@@ -11,7 +11,7 @@ from pathlib import Path
 from . import safety
 
 MAX = 200
-VIA = {"bar": "type bar", "voice": '"hi rovy"', "admin": "admin", "reminder": "reminder", "tray": "tray"}
+VIA = {"bar": "type bar", "voice": '"Hi Rovy"', "admin": "admin", "reminder": "reminder", "tray": "tray"}
 
 
 class HistoryStore:
@@ -74,14 +74,14 @@ class HistoryStore:
 
 
 def when_label(iso: str, now: _dt.datetime) -> str:
-    """"Aaj 9:20 AM", "Kal 11:40 PM", or "18 Dec 4:05 PM"."""
+    """"Today 9:20 AM", "Yesterday 11:40 PM", or "18 Dec 4:05 PM" (Settings text is English, UK)."""
     try:
         t = _dt.datetime.fromisoformat(iso)
     except (TypeError, ValueError):
         return ""
     clock = t.strftime("%I:%M %p").lstrip("0")
     d = (now.date() - t.date()).days
-    return ("Aaj " if d == 0 else "Kal " if d == 1 else t.strftime("%d %b ").lstrip("0")) + clock
+    return ("Today " if d == 0 else "Yesterday " if d == 1 else t.strftime("%d %b ").lstrip("0")) + clock
 
 
 def rows(store: HistoryStore, now: _dt.datetime, limit: int = 50) -> list[dict]:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 
-from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, LANGUAGES, PROVIDERS
+from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, PROVIDERS
 
 PROVIDER_LABELS = {"gemini": "Gemini (Google, free tier)", "claude": "Claude (Anthropic, paid)",
-                   "ollama": "Ollama (is laptop pe, bina key)"}
+                   "ollama": "Ollama (on this laptop, no key)"}
 SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("calendar", "Google Calendar"),
             ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("about", "About"))
 # sections where the page shows no Save button (nothing to save there)
@@ -33,13 +33,14 @@ def schema(st, extra: dict) -> list[dict]:
     def add(sec, key, kind, label, value=None, **kw):
         f.append({"section": sec, "key": key, "kind": kind, "label": label, "value": value, **kw})
 
+    # Settings text is English (UK) from 0.7.0 (his ask); Rovy still talks in the reply language he picks.
     # History (0.7.0: there is no chat panel; older answers are here)
     add("history", "history", "history", "", extra.get("history") or [])
-    add("history", "buttons_hist", "buttons", "", None, buttons=[{"id": "history_clear", "label": "History saaf karo", "danger": True}])
+    add("history", "buttons_hist", "buttons", "", None, buttons=[{"id": "history_clear", "label": "Clear history", "danger": True}])
 
     # General
     add("general", "provider", "choice", "AI provider", st.provider, options=opts((p, PROVIDER_LABELS[p]) for p in PROVIDERS))
-    add("general", "key_gemini", "password", "Gemini API key", "", hint="saved ✓ (khaali chhodo = wahi rahegi)"
+    add("general", "key_gemini", "password", "Gemini API key", "", hint="saved ✓ (leave empty to keep it)"
         if st.api_key("gemini") else "AIza…")
     add("general", "model_gemini", "text", "Gemini model", st.model("gemini"))
     add("general", "key_claude", "password", "Claude API key", "", hint="saved ✓" if st.api_key("claude") else "sk-ant-…")
@@ -49,90 +50,94 @@ def schema(st, extra: dict) -> list[dict]:
     add("general", "num_ctx", "number", "Ollama context (tokens)", st.num_ctx, min=2048, max=65536)
     add("general", "effort", "choice", "Thinking effort", st.effort, options=opts((e, e) for e in EFFORTS))
     add("general", "max_steps", "number", "Max steps per task", st.max_steps, min=5, max=150)
-    add("general", "screenshots", "bool", "Screenshots bhi bhejo (zyada accurate, zyada cost)", st.screenshots)
-    add("general", "autostart", "bool", "Windows ke saath start karo (seedha tray mein)", bool(extra.get("autostart")))
-    add("general", "extra_hard_sites", "textarea", "Extra sites jo main khud karunga (comma se alag)", st.extra_hard_sites_text)
-    add("general", "note_keys", "info", "", "Keys Windows login (DPAPI) se encrypt hoti hain aur isi laptop pe rehti hain.")
+    add("general", "screenshots", "bool", "Send screenshots too (more accurate, costs more)", st.screenshots)
+    add("general", "autostart", "bool", "Start with Windows (straight to the tray)", bool(extra.get("autostart")))
+    add("general", "extra_hard_sites", "textarea", "Extra sites you always handle yourself (comma-separated)",
+        st.extra_hard_sites_text)
+    add("general", "note_keys", "info", "", "Keys are encrypted with your Windows login (DPAPI) and stay on this laptop.")
     add("general", "buttons_general", "buttons", "", None, buttons=[
         {"id": "check_ollama", "label": "Check Ollama"}, {"id": "desktop_shortcut", "label": "Desktop shortcut"},
-        {"id": "clear_keys", "label": "Saved keys delete karo", "danger": True}])
+        {"id": "clear_keys", "label": "Delete saved keys", "danger": True}])
 
     # Voice
     add("voice", "voice_engine", "seg", "Voice engine", st.voice_engine,
-        options=opts((("live", "Live (speech-to-speech)"), ("classic", "Purani voice"))))
+        options=opts((("live", "Live (speech-to-speech)"), ("classic", "Classic voice"))))
     add("voice", "live_model", "text", "Live model", st.live_model)
-    add("voice", "live_barge_in", "bool", "Beech mein bol ke rok sakun (headphones lagao)", st.live_barge_in)
-    add("voice", "voice_on", "bool", "Wake word sunte raho", st.voice_on,
-        sub="Voice sirf wake word se chalu hoti hai, mic button nahi hai")
-    add("voice", "wake_phrases", "text", "Wake words (comma se alag)", st.wake_phrases_text)
-    add("voice", "voice_replies", "bool", "Jawab aur reminders bol ke sunao", st.voice_replies)
-    add("voice", "reply_language", "choice", "Reply language (auto = tumhari jaisi)", st.reply_language,
-        options=opts((x, x) for x in LANGUAGES))
+    add("voice", "live_barge_in", "bool", "Let me interrupt by talking (use headphones)", st.live_barge_in)
+    add("voice", "voice_on", "bool", "Listen for the wake word", st.voice_on,
+        sub="Voice starts only from the wake word; there is no mic button")
+    add("voice", "wake_phrases", "text", "Wake words (comma-separated)", st.wake_phrases_text)
+    add("voice", "voice_replies", "bool", "Speak replies and reminders aloud", st.voice_replies)
+    add("voice", "reply_language", "choice", "Reply language", st.reply_language,
+        options=opts((("hinglish", "Hinglish"), ("english", "English"), ("hindi", "Hindi"),
+                      ("auto", "Auto (same as mine)"))), sub="The language Rovy answers you in")
     add("voice", "voice_model", "text", "Speech-to-text model", st.voice_model)
     add("voice", "tts_model", "text", "Voice (TTS) model", st.tts_model)
     add("voice", "tts_voice", "text", "Voice name", st.tts_voice)
-    add("voice", "checkpoint_steps", "number", "Har kitne steps pe \"aage badhu?\" (0 = kabhi nahi)", st.checkpoint_steps, min=0, max=150)
-    add("voice", "user_stop", "bool", "Esc do baar ya mouse hilane pe ruk jao", st.user_stop)
-    add("voice", "follow_up_s", "number", "Jawab ke baad kitne second suno (0 = off)", st.follow_up_s, min=0, max=20)
-    add("voice", "speed", "seg", "Speed mode", st.speed, options=opts((("default", "Default"), ("fast", "Fast (kam checks)"))))
-    add("voice", "custom_instructions", "textarea", "Custom instructions (hamesha follow honge)", st.custom_instructions,
-        hint="jaise: Mujhe hamesha Chrome mein kholna. Replies chhote rakhna.")
+    add("voice", "checkpoint_steps", "number", "Ask \"carry on?\" every N steps (0 = never)", st.checkpoint_steps, min=0, max=150)
+    add("voice", "user_stop", "bool", "Stop when I press Esc twice or move the mouse", st.user_stop)
+    add("voice", "follow_up_s", "number", "Keep listening after a reply (seconds, 0 = off)", st.follow_up_s, min=0, max=20)
+    add("voice", "speed", "seg", "Speed mode", st.speed, options=opts((("default", "Default"), ("fast", "Fast (fewer checks)"))))
+    add("voice", "custom_instructions", "textarea", "Custom instructions (always followed)", st.custom_instructions,
+        hint="e.g. Always open things in Chrome. Keep replies short.")
 
     # Calendar
     add("calendar", "cal_status", "status", "Status", extra.get("cal_status", ""))
     add("calendar", "buttons_cal", "buttons", "", None, buttons=[
-        {"id": "cal_client", "label": "OAuth client file (.json) chuno…"}, {"id": "cal_connect", "label": "Connect", "primary": True},
+        {"id": "cal_client", "label": "Choose OAuth client file (.json)…"}, {"id": "cal_connect", "label": "Connect", "primary": True},
         {"id": "cal_disconnect", "label": "Disconnect"}])
-    add("calendar", "note_cal", "info", "", "Sign in tum khud browser mein karte ho; app password kabhi nahi dekhta. "
-        "Sirf calendar.events permission. Har create / move / delete se pehle Allow poochta hoon.")
+    add("calendar", "note_cal", "info", "", "You sign in yourself in the browser; Rovy never sees your password. "
+        "Only the calendar.events permission. Rovy asks you to Allow every create, move or delete.")
 
     # MCP
     add("mcp", "mcp_status", "status", "Servers", extra.get("mcp_status", ""))
-    add("mcp", "mcp_preset", "choice", "Server add karo", (extra.get("presets") or [("", "")])[0][0],
+    add("mcp", "mcp_preset", "choice", "Add a server", (extra.get("presets") or [("", "")])[0][0],
         options=opts(extra.get("presets") or []))
     add("mcp", "buttons_mcp", "buttons", "", None, buttons=[
         {"id": "mcp_add", "label": "Add", "primary": True}, {"id": "node_check", "label": "Check Node.js"},
-        {"id": "mcp_open", "label": "mcp.json kholo"}, {"id": "mcp_reload", "label": "Reload"}])
-    add("mcp", "note_mcp", "info", "", "Files: sirf chuna hua folder · Memory: notes graph · Browser: apna browser "
-        "(pehli baar ~150 MB). Node.js chahiye; har server ~115 MB RAM. Jo tool read-only nahi, wo har baar Allow poochega.")
+        {"id": "mcp_open", "label": "Open mcp.json"}, {"id": "mcp_reload", "label": "Reload"}])
+    add("mcp", "note_mcp", "info", "", "Files: only the folder you choose · Memory: a notes graph · Browser: its own browser "
+        "(about 150 MB the first time). Needs Node.js; each server uses about 115 MB of RAM. Any tool that isn't "
+        "read-only asks you to Allow every call.")
 
     # System access
-    add("system", "system_tools", "bool", "Rovy files delete aur commands chala sake", st.system_tools,
-        sub="Har baar pehle tumhara Allow, phir Windows ka admin prompt")
-    add("system", "note_sys", "info", "", "Bina pooche: folders padhna, files dhoondhna, apps kholna.\n"
-        "Har baar poochke (Allow + Windows admin prompt): files delete (Recycle Bin mein jaati hain), PowerShell ya cmd "
-        "command, install, services, registry, Windows settings. Voice se \"haan\" nahi chalega, click ya type karna hoga.\n"
-        "Kabhi nahi: Windows / Program Files folders, Defender, firewall, admin prompt (UAC), boot, disk format, naya admin user.")
+    add("system", "system_tools", "bool", "Let Rovy delete files and run commands", st.system_tools,
+        sub="Every time: your Allow first, then Windows' admin prompt")
+    add("system", "note_sys", "info", "", "Without asking: reading folders, finding files, opening apps.\n"
+        "Asks every time (Allow, then Windows' admin prompt): deleting files (they go to the Recycle Bin), PowerShell or "
+        "cmd commands, installs, services, the registry, Windows settings. A spoken \"yes\" doesn't count; click or type.\n"
+        "Never: the Windows and Program Files folders, Defender, the firewall, the admin prompt (UAC), boot settings, "
+        "formatting a disk, new admin users.")
 
     # Look
     add("look", "ui_style", "style", "Style", st.ui_style,
-        options=opts((("glass", "Glass"), ("solid", "Fast (solid)"))), sub="Glass ya solid")
+        options=opts((("glass", "Glass"), ("solid", "Fast (solid)"))), sub="Glass or solid")
     add("look", "theme", "seg", "Theme", st.theme, options=opts((("auto", "Auto"), ("dark", "Dark"), ("light", "Light"))),
-        sub="Windows ke saath badle")
-    add("look", "glass_alpha", "slider", "Glass kitna dhundhla", st.glass_alpha, min=20, max=95,
-        sub="Kam = peeche ka zyada dikhega")
-    add("look", "fast_on_battery", "bool", "Battery pe Fast mode (charger hatate hi solid)", st.fast_on_battery)
-    add("look", "edge_glow", "bool", "Screen ke kinaron pe glow (jab Rovy kaam kare)", st.edge_glow,
-        sub="Google Assistant jaisi patli line; amber matlab tumhara Allow chahiye")
+        sub="Auto follows Windows")
+    add("look", "glass_alpha", "slider", "Glass opacity", st.glass_alpha, min=20, max=95,
+        sub="Lower = more of the background shows through")
+    add("look", "fast_on_battery", "bool", "Fast mode on battery (solid as soon as you unplug)", st.fast_on_battery)
+    add("look", "edge_glow", "bool", "Glow round the screen edges while Rovy works", st.edge_glow,
+        sub="A thin line like Google Assistant's; amber means Rovy needs your Allow")
     add("look", "accent", "swatches", "Accent colour", st.accent,
-        options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Orb aur buttons ka rang")
-    add("look", "note_look", "info", "", "Windows mein \"Transparency effects\" off ho toh Rovy apne aap solid rahega.")
+        options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Colour of the orb and buttons")
+    add("look", "note_look", "info", "", "If Windows' \"Transparency effects\" are off, Rovy stays solid by itself.")
 
     # Updates
-    add("updates", "auto_update", "bool", "Updates apne aap install karo", st.auto_update)
+    add("updates", "auto_update", "bool", "Install updates automatically", st.auto_update)
     add("updates", "update_note", "status", "Last", extra.get("update_note", ""))
-    add("updates", "buttons_upd", "buttons", "", None, buttons=[{"id": "check_updates", "label": "Update check karo", "primary": True}])
-    add("updates", "note_upd", "info", "", "Naya version GitHub se aata hai, checksum check hota hai, aur kaam khatam hone "
-        "ke baad hi lagta hai. Key aur settings same rehti hain.")
+    add("updates", "buttons_upd", "buttons", "", None, buttons=[{"id": "check_updates", "label": "Check for updates", "primary": True}])
+    add("updates", "note_upd", "info", "", "New versions come from GitHub, the checksum is verified, and an update is only "
+        "applied once a task has finished. Your key and settings stay the same.")
 
     # About
-    add("about", "about", "info", "", f"Rovy {extra.get('version', '')} · Gemini brain · tumhara laptop, tumhare rules. "
-        "Login, password, OTP aur payment hamesha tumhare: main rukta hoon aur screen nahi padhta.")
-    add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space bhi) · \"hi rovy\" = bolo · Ctrl+Alt+Q = roko · "
-        "Esc do baar = roko · mouse top-left corner = emergency stop")
-    add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "classic_settings", "label": "Purani settings window"},
-                                                                {"id": "use_classic", "label": "Purani plain windows use karo"},
-                                                                {"id": "quit", "label": "Rovy band karo (Quit)", "danger": True}])
+    add("about", "about", "info", "", f"Rovy {extra.get('version', '')} · Gemini brain · your laptop, your rules. "
+        "Logins, passwords, OTPs and payments are always yours: Rovy stops and doesn't read the screen.")
+    add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space too) · \"Hi Rovy\" = talk · Ctrl+Alt+Q = stop · "
+        "Esc twice = stop · mouse to the top-left corner = emergency stop")
+    add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "classic_settings", "label": "Old settings window"},
+                                                                {"id": "use_classic", "label": "Use the old plain windows"},
+                                                                {"id": "quit", "label": "Quit Rovy", "danger": True}])
     return f
 
 
@@ -189,10 +194,10 @@ def apply(st, values: dict) -> dict:
 def header(version: str, update_note: str) -> dict:
     """Top of the Settings window: "Rovy" and "v0.7.0 · up to date ✓" (or the update note)."""
     note = (update_note or "").strip()
-    if not note or note.startswith("Abhi ") or "latest" in note.lower() or "up to date" in note.lower():
+    if not note or note.startswith(("Abhi ", "Now ")) or "latest" in note.lower() or "up to date" in note.lower():
         status = "up to date ✓"
-    elif note.startswith("✓ Update ho gaya"):
-        status = "abhi update hua ✓"
+    elif note.startswith("✓ Update ho gaya") or note.startswith("✓ Updated"):
+        status = "just updated ✓"
     else:
         status = note[:40]
     return {"name": "Rovy", "version": f"v{version}", "status": status}

@@ -1,0 +1,19 @@
+.win2 { position:absolute; left:50%; top:50%; transform:translate(-50%,-53%); width:840px; height:560px; border-radius:24px; display:flex; overflow:hidden; }
+.side { width:210px; padding:22px 16px; background:rgba(0,0,0,.14); border-right:1px solid rgba(255,255,255,.1); }
+.brand { display:flex; gap:10px; align-items:center; margin-bottom:26px; } .brand b { display:block; font-size:15px; } .brand small { font-size:11.5px; }
+.steps3 div { padding:9px 12px; border-radius:10px; font-size:13px; color:rgba(235,239,250,.55); margin-bottom:4px; display:flex; gap:10px; align-items:center; }
+.steps3 div i { width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-style:normal; font-size:11px; border:1px solid rgba(255,255,255,.25); }
+.steps3 .on { background:rgba(255,255,255,.1); color:#f3f5fb; box-shadow:inset 3px 0 0 #4dabf7; } .steps3 .done i { background:rgba(81,207,102,.25); border-color:rgba(140,233,154,.5); color:#8ce99a; }
+.main { flex:1; padding:28px 32px; display:flex; flex-direction:column; }
+.main h2 { font-size:22px; margin-bottom:6px; } .main .lead { font-size:13.5px; margin-bottom:18px; }
+.opt { display:flex; align-items:center; gap:14px; padding:13px 16px; border-radius:14px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); margin-bottom:10px; }
+.opt.sel { border:2px solid #4dabf7; background:rgba(77,171,247,.12); }
+.opt .r { width:18px; height:18px; border-radius:50%; border:2px solid rgba(255,255,255,.5); } .opt.sel .r { border:5px solid #4dabf7; }
+.opt b { display:block; font-size:14px; } .opt span { font-size:12px; }
+.perm { padding:16px 18px; border-radius:16px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); margin-bottom:14px; }
+.perm .hd { display:flex; align-items:center; gap:12px; margin-bottom:8px; } .perm .hd b { flex:1; font-size:15px; }
+.perm p { font-size:12.5px; line-height:1.55; margin-bottom:10px; }
+.st { font-size:11.5px; padding:2px 9px; border-radius:9px; } .st.off { background:rgba(255,169,77,.18); color:#ffc078; border:1px solid rgba(255,169,77,.4); }
+.st.ok { background:rgba(81,207,102,.18); color:#8ce99a; border:1px solid rgba(140,233,154,.35); }
+.row2 { display:flex; gap:10px; } .grow { flex:1; }
+.foot2 { margin-top:auto; display:flex; gap:10px; justify-content:flex-end; padding-top:14px; border-top:1px solid rgba(255,255,255,.1); }
