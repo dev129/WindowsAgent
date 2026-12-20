@@ -3,7 +3,7 @@
 .hud { position: absolute; inset: 0; overflow: hidden; color: var(--ink);
   background: radial-gradient(900px 600px at 50% 42%, #0f2a46 0%, #0a1a2e 45%, #060f1c 100%); font-family: "Segoe UI Variable Text","Segoe UI",sans-serif; }
 .hud.glass { background: rgba(8,22,40,.62); backdrop-filter: blur(28px) saturate(1.3); }
-.hud .top { position: absolute; left: 26px; right: 26px; top: 18px; display: flex; justify-content: space-between; align-items: flex-start; }
+.hud .top { position: absolute; left: 26px; right: 26px; top: 50px; display: flex; justify-content: space-between; align-items: flex-start; }
 .brand2 b { font-size: 20px; letter-spacing: .55em; color: var(--c2); font-weight: 600; }
 .brand2 small { display: block; font-size: 10.5px; letter-spacing: .2em; color: var(--mut); margin-top: 3px; }
 .clock2 { text-align: right; } .clock2 b { font-size: 26px; font-weight: 300; letter-spacing: .04em; } .clock2 small { display: block; font-size: 11px; letter-spacing: .18em; color: var(--mut); }
@@ -23,14 +23,14 @@
   display: grid; place-items: center; float: left; margin: 2px 14px 6px 0; }
 .ring div { width: 50px; height: 50px; border-radius: 50%; background: #0c1f36; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
 /* the orb: soft rings + glow + Rovy's blob in the middle */
-.orb { position: absolute; left: 50%; top: 46%; width: 300px; height: 300px; transform: translate(-50%,-50%); }
-.orb .glow { position: absolute; inset: 40px; border-radius: 50%; background: radial-gradient(circle, rgba(102,217,232,.42), rgba(77,171,247,.12) 55%, transparent 70%); filter: blur(6px); }
-.orb .r { position: absolute; border-radius: 50%; border: 1px solid rgba(102,217,232,.35); }
-.orb .r1 { inset: 0; border-style: dashed; border-color: rgba(145,167,255,.28); }
-.orb .r2 { inset: 22px; border-width: 2px; border-color: rgba(102,217,232,.25); border-top-color: rgba(102,217,232,.85); }
-.orb .r3 { inset: 48px; border-color: rgba(116,192,252,.35); border-bottom-color: rgba(145,167,255,.9); }
-.orb .r4 { inset: 74px; border: 1px dotted rgba(231,245,255,.35); }
-.orb .core { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; transform: translate(-50%,-50%); filter: drop-shadow(0 0 22px rgba(102,217,232,.65)); }
+.horb { position: absolute; left: 50%; top: 46%; width: 300px; height: 300px; transform: translate(-50%,-50%); }
+.horb .glow { position: absolute; inset: 40px; border-radius: 50%; background: radial-gradient(circle, rgba(102,217,232,.42), rgba(77,171,247,.12) 55%, transparent 70%); filter: blur(6px); }
+.horb .r { position: absolute; border-radius: 50%; border: 1px solid rgba(102,217,232,.35); }
+.horb .r1 { inset: 0; border-style: dashed; border-color: rgba(145,167,255,.28); }
+.horb .r2 { inset: 22px; border-width: 2px; border-color: rgba(102,217,232,.25); border-top-color: rgba(102,217,232,.85); }
+.horb .r3 { inset: 48px; border-color: rgba(116,192,252,.35); border-bottom-color: rgba(145,167,255,.9); }
+.horb .r4 { inset: 74px; border: 1px dotted rgba(231,245,255,.35); }
+.horb .core { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; transform: translate(-50%,-50%); filter: drop-shadow(0 0 22px rgba(102,217,232,.65)); }
 .dots i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #a5d8ff; opacity: .55; }
 .state { position: absolute; left: 50%; top: calc(46% + 172px); transform: translateX(-50%); font-size: 11.5px; letter-spacing: .38em; color: var(--c2); }
 .state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--c2); margin-right: 10px; box-shadow: 0 0 10px var(--c2); vertical-align: 1px; }
