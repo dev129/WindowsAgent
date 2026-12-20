@@ -4,7 +4,7 @@
 3. Then he clicks Rovy in the Start menu.
 Prints every pythonw.exe process, Rovy's windows and logs at each point, and checks that exactly one
 Rovy runs the new version with a window he can see.
-  python tests/restart_check.py OLD_PORTABLE_ZIP_URL FOLDER_NAME"""
+  python tests/restart_check.py OLD_PORTABLE_ZIP_URL FOLDER_NAME [UPDATE_URL]"""
 import ctypes
 import io
 import json
@@ -26,6 +26,10 @@ zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url).read())).extractall(root)
 app = root / folder
 pyw = app / "python" / "pythonw.exe"
 env = dict(os.environ, APPDATA=str(appdata))
+start_version = None
+if len(sys.argv) > 3:  # where this old Rovy looks for updates (the staged new version)
+    (appdata / "Rovy").mkdir()
+    (appdata / "Rovy" / "settings.json").write_text(json.dumps({"update_url": sys.argv[3]}), "utf-8")
 user32 = ctypes.WinDLL("user32")
 
 
@@ -76,15 +80,14 @@ def report(label):
     return ps, windows(pids)
 
 
-print("start old version", version())
+start_version = version()
+print("start old version", start_version)
 subprocess.Popen([str(pyw), str(app / "app" / "run.pyw"), "--background"], env=env, cwd=str(app / "app"))
 t0 = time.time()
 while time.time() - t0 < 120:
     time.sleep(5)
     ps, ws = report(f"t+{int(time.time() - t0)}s")
-    if version() != sys.argv[3] if len(sys.argv) > 3 else False:
-        pass
-    if time.time() - t0 > 40 and version() not in ("0.5.0", "0.6.0"):
+    if time.time() - t0 > 40 and version() != start_version:
         break
 time.sleep(15)
 ps, ws = report("after update + restart")
@@ -94,7 +97,7 @@ subprocess.Popen([str(pyw), str(app / "app" / "run.pyw")], env=env, cwd=str(app 
 time.sleep(12)
 ps, ws = report("after Start menu click")
 visible = [w for w in ws if w[2] and w[1] in ("Rovy",)]
-res = {"version": version(), "processes_after_update": running_after_update, "processes_now": len(ps),
+res = {"from": start_version, "version": version(), "processes_after_update": running_after_update, "processes_now": len(ps),
        "visible_rovy_windows": visible}
 print("RESTART_RESULT", json.dumps(res))
 try:
@@ -106,6 +109,7 @@ except Exception as ex:  # noqa: BLE001
     print("no screenshot", ex)
 for p in procs():
     subprocess.run(["taskkill", "/F", "/PID", str(p["ProcessId"])], capture_output=True)
-ok = res["version"] not in ("0.5.0", "0.6.0") and res["processes_now"] == 1 and visible
+ok = (res["version"] != start_version and res["processes_after_update"] == 1 and res["processes_now"] == 1
+      and bool(visible))
 print("RESTART OK" if ok else "RESTART PROBLEM")
 sys.exit(0 if ok else 1)

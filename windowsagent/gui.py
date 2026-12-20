@@ -1836,7 +1836,7 @@ class AgentApp(wx.App):
         self._note_update(v)
         self.frame.add("system", f"Updated to {v}. Restart ho raha hoon…")
         shown = self.settings_win is not None if self.web else self.frame.IsShown()
-        args = launch_command() + (["--background"] if not shown else [])
+        args = launch_command() + ["--after-update"] + (["--background"] if not shown else [])
         subprocess.Popen(args, creationflags=0x00000008)  # DETACHED_PROCESS
         wx.CallLater(500, self.quit)
 
@@ -1844,24 +1844,102 @@ class AgentApp(wx.App):
 _MUTEX = None
 
 
-def _single_instance() -> bool:
-    """False if Rovy is already running; then its chat window is brought up instead."""
+MUTEX_NAME = "Local\\Rovy-single-instance"
+
+
+def _take_mutex():
+    """The single-instance lock, or None if another Rovy holds it."""
     import ctypes
-    global _MUTEX
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateMutexW.restype = ctypes.c_void_p
-    _MUTEX = k32.CreateMutexW(None, False, "Local\\Rovy-single-instance")
-    if ctypes.get_last_error() != 183:  # ERROR_ALREADY_EXISTS
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.CreateMutexW(None, False, MUTEX_NAME)
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+        if h:
+            k32.CloseHandle(h)
+        return None
+    return h
+
+
+def _end_stuck_rovy() -> int:
+    """Ends Rovy processes that hold the lock but no longer answer (for example the old version that
+    was still closing when an update restarted Rovy). Only processes started from this same Rovy
+    python (its own folder) are touched, plus their orphaned wake word listener."""
+    import ctypes
+    from ctypes import wintypes
+    me = os.path.normcase(os.path.abspath(sys.executable))
+    psapi = ctypes.WinDLL("psapi")
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    arr = (wintypes.DWORD * 4096)()
+    got = wintypes.DWORD()
+    if not psapi.EnumProcesses(ctypes.byref(arr), ctypes.sizeof(arr), ctypes.byref(got)):
+        return 0
+    n = 0
+    for pid in arr[: got.value // ctypes.sizeof(wintypes.DWORD)]:
+        if not pid or pid == os.getpid():
+            continue
+        path = W.process_path(pid)
+        if not path or os.path.normcase(os.path.abspath(path)) != me:
+            continue
+        h = k32.OpenProcess(0x0001, False, pid)  # PROCESS_TERMINATE
+        if h:
+            n += bool(k32.TerminateProcess(h, 1))
+            k32.CloseHandle(h)
+    try:  # its wake word listener (a powershell child) would keep the mic open
+        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | "
+                        "Where-Object { $_.CommandLine -like '*windowsagent*wake.ps1*' } | "
+                        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"],
+                       capture_output=True, timeout=20, creationflags=0x08000000)
+    except Exception:  # noqa: BLE001
+        pass
+    return n
+
+
+def _single_instance() -> bool:
+    """True if this process may run Rovy. If Rovy already runs, its main window is brought up and this
+    process ends. 0.7.1: after an update (or at start-up) the old process may still be closing, so a
+    --background start waits for it; and a Start menu click that nobody answers ends the stuck Rovy
+    and starts fresh, instead of doing nothing."""
+    import time
+    global _MUTEX
+    _MUTEX = _take_mutex()
+    if _MUTEX:
         return True
-    if "--background" not in sys.argv:
-        try:  # the running Rovy (glass UI) sees this within a second and opens its main window
-            (app_dir() / OPEN_REQUEST).write_text("1", "utf-8")
-        except OSError:
-            pass
+    if "--background" in sys.argv or "--after-update" in sys.argv:
+        for _ in range(60):  # up to 30 s for the old process to close
+            time.sleep(0.5)
+            _MUTEX = _take_mutex()
+            if _MUTEX:
+                return True
+        return False
+    req = app_dir() / OPEN_REQUEST
+    try:  # a running Rovy 0.7+ sees this within a second and opens its main window
+        req.write_text("1", "utf-8")
+    except OSError:
+        pass
+    import ctypes
     hwnd = ctypes.windll.user32.FindWindowW(None, APP_NAME) or ctypes.windll.user32.FindWindowW(None, f"{APP_NAME} {VERSION}")
     if hwnd:
         ctypes.windll.user32.ShowWindow(hwnd, 5)  # SW_SHOW
         W.force_foreground(hwnd)
+    for _ in range(10):
+        time.sleep(0.4)
+        if not req.exists():
+            return False  # the running Rovy answered
+    _end_stuck_rovy()  # nobody answered in 4 s: an old or stuck Rovy holds the lock
+    for _ in range(30):
+        time.sleep(0.5)
+        _MUTEX = _take_mutex()
+        if _MUTEX:
+            try:
+                req.unlink()
+            except OSError:
+                pass
+            return True
     return False
 
 
@@ -1878,3 +1956,6 @@ def main():
     except Exception:
         (app_dir() / "crash.log").write_text(traceback.format_exc(), "utf-8")
         raise
+    # Quit means gone: no thread left behind may keep the process (and the single-instance lock) alive
+    if not os.environ.get("WINDOWSAGENT_SHOTS"):
+        os._exit(0)

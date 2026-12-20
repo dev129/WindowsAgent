@@ -2,7 +2,7 @@ name: restart
 # His real path: an older Rovy in the tray updates itself, restarts, then he clicks Rovy in the Start menu.
 on:
   push:
-    paths: ["tests/restart_check.py", ".github/workflows/restart.yml", "dist/latest.json"]
+    paths: ["tests/restart_check.py", ".github/workflows/restart.yml", "dist/latest.json", "dist/staging-latest.json"]
   workflow_dispatch:
 jobs:
   after-update:
@@ -13,6 +13,8 @@ jobs:
         include:
           - zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/ecc94cf/dist/Rovy-0.6.0-portable.zip"
             dir: "Rovy"
+          - zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/6f46e18/dist/Rovy-0.7.0-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,7 +23,10 @@ jobs:
       - run: pip install pillow
       - name: Old Rovy updates itself, restarts, then a Start menu click
         timeout-minutes: 6
-        run: python tests/restart_check.py ${{ matrix.zip }} ${{ matrix.dir }}
+        shell: pwsh
+        run: |
+          $u = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
+          python tests/restart_check.py ${{ matrix.zip }} ${{ matrix.dir }} $u
       - name: Print screenshots (base64)
         if: always()
         run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').glob('*.png'))]"
