@@ -87,7 +87,7 @@ def fuzzy(query: str, text: str) -> tuple[float, list[int]] | None:
         pos.append(j)
         j += 1
     gaps = sum(b - a - 1 for a, b in zip(pos, pos[1:]))
-    if gaps > len(t) * 0.6:
+    if gaps > len(q) or len(q) < 3:  # scattered letters ("note" in "Inno Setup Example") are noise
         return None
     return max(1.0, 300 - gaps * 8 - pos[0]), pos
 

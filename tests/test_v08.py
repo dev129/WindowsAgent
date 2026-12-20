@@ -110,3 +110,9 @@ def test_page_has_rows_ui():
     assert 'id="rows"' in html and 'id="btime"' in html
     assert 'send({ a: "query", q: q })' in js and 'send({ a: "pick", id: r.id' in js
     assert 'e.key === "Tab"' in js and "barSubmit" in js
+
+
+def test_scattered_letters_are_not_results():
+    assert L.fuzzy("note", "Inno Setup Example Scripts") is None
+    assert L.fuzzy("note", "Windows Software Development Kit") is None
+    assert L.fuzzy("ntpd", "Notepad") is not None  # close letters still count
