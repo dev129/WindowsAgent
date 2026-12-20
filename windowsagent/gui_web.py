@@ -281,6 +281,11 @@ class PillFrame(WebFrame):
             self._cancel_hide()
             self._hide_call = wx.CallLater(linger_ms, lambda: self.finish() if self.idle() and not self.bar else None)
 
+    def apply_look(self):
+        super().apply_look()
+        if self.bar and self.IsActive():
+            self.wv.SetFocus()  # a resize must never take the typing away from the bar
+
     def _place(self):
         area = wx.Display(0).GetClientArea()
         w, h = self.GetSize()
