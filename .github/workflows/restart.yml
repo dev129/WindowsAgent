@@ -17,6 +17,8 @@ jobs:
             dir: "Rovy"
           - zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/b477190/dist/Rovy-0.7.1-portable.zip"
             dir: "Rovy"
+          - zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/e4ccd4d/dist/Rovy-0.7.2-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
