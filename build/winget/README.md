@@ -8,5 +8,4 @@ To go live (only after Devansh says yes, because it is public):
 2. Regenerate the manifests with its SHA-256 and open a pull request to microsoft/winget-pkgs.
 3. After Microsoft merges it: `winget install Dev129.Rovy`, later `winget upgrade --all`.
 
-Open choices for him: License (now "Proprietary" because the repo has no licence file), and whether the
-public Publisher name stays "dev129".
+Licence: MIT (his choice, 20 Dec 2026), LICENSE file in the repo root.

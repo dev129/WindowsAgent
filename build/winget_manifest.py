@@ -52,6 +52,7 @@ PublisherUrl: https://github.com/dev129
 PackageName: Rovy
 PackageUrl: https://github.com/dev129/WindowsAgent
 License: {license_}
+LicenseUrl: https://github.com/dev129/WindowsAgent/blob/main/LICENSE
 ShortDescription: Hinglish voice assistant that works your Windows laptop (Gemini).
 Description: Rovy listens in Hinglish, opens and arranges apps, reads and fills pages, manages Google Calendar and reminders, and asks before anything risky. Logins, passwords, OTPs and payments always stay with you.
 Tags:
@@ -71,7 +72,7 @@ def main() -> None:
     ap.add_argument("--version", required=True)
     ap.add_argument("--sha256", required=True)
     ap.add_argument("--date", default="2026-12-20")
-    ap.add_argument("--license", default="Proprietary")
+    ap.add_argument("--license", default="MIT")
     ap.add_argument("--out", default="build/winget/manifests")
     a = ap.parse_args()
     d = Path(a.out) / "d" / "Dev129" / "Rovy" / a.version
