@@ -197,6 +197,8 @@ class Settings:
     accent = property(lambda s: s._get("accent", "indigo") if s._get("accent", "indigo") in ACCENTS else "indigo",
                       lambda s, v: s._set("accent", v if v in ACCENTS else "indigo"))
     edge_glow = property(lambda s: bool(s._get("edge_glow", True)), lambda s, v: s._set("edge_glow", bool(v)))
+    onboarded = property(lambda s: bool(s._get("onboarded", False)), lambda s, v: s._set("onboarded", bool(v)))
+    screen_read = property(lambda s: bool(s._get("screen_read", True)), lambda s, v: s._set("screen_read", bool(v)))
     system_tools = property(lambda s: bool(s._get("system_tools", True)), lambda s, v: s._set("system_tools", bool(v)))
     tray_tips = property(lambda s: int(s._get("tray_tips", 0)), lambda s, v: s._set("tray_tips", int(v)))
 

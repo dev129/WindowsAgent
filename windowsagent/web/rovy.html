@@ -7,7 +7,7 @@
 <!-- top-center pill: "hi rovy" voice, running task, Allow card, and the Alt+Space type bar -->
 <div id="pill" class="view surface">
   <div class="ph" id="drag2">
-    <div class="orb" id="porb"><svg><use href="#mic"/></svg></div>
+    <div class="buddy" id="porb"></div>
     <div class="wave" id="wave"></div><div class="spin"></div>
     <div class="t"><small id="ptitle">Rovy</small><div id="ptext"></div></div>
     <input id="pin" placeholder="Rovy se kuch bhi kaho…" autocomplete="off" spellcheck="false">
@@ -22,7 +22,7 @@
 <!-- main window = settings -->
 <div id="settings" class="view surface">
   <div class="nav" id="nav">
-    <div class="brand"><div class="orb small"></div><div><b id="hname">Rovy</b><small id="hver" class="muted"></small></div></div>
+    <div class="brand"><div class="buddy small" id="sbuddy"></div><div><b id="hname">Rovy</b><small id="hver" class="muted"></small></div></div>
   </div>
   <div class="body">
     <div class="bhead" id="drag3"><h2 id="stitle">History</h2><button class="icon" id="smin" title="Minimise">–</button><button class="icon" id="sclose" title="Close (Rovy keeps running in the tray)">✕</button></div>
@@ -31,5 +31,6 @@
   </div>
 </div>
 <div id="toast"></div>
+<script src="vendor/anime.umd.min.js"></script>
 <script src="rovy.js"></script>
 </body></html>

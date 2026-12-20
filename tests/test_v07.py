@@ -300,3 +300,47 @@ def test_glow_strips_meet_at_corners():
     assert close(imgs["left"].getpixel((0, 0)), imgs["top"].getpixel((0, 0)))
     assert len(E.bgra_premultiplied(imgs["top"])) == 400 * 16 * 4
     assert E.pulse(0) == 150 and E.pulse(1.2) == 255
+
+
+# ---------------------------------------------------------------------- first start (language, mic, screen)
+
+def test_mic_state_from_windows_switches():
+    from windowsagent import perms
+    allow = {"HKLM": "Allow", "HKCU": "Allow", "HKCU2": "Allow"}
+
+    def reader(vals):
+        return lambda root, path: vals.get(root + ("2" if path.endswith("NonPackaged") else ""))
+    assert perms.mic_state(reader(allow)) == "on"
+    assert perms.mic_state(reader(dict(allow, HKCU2="Deny"))) == "off"  # desktop apps switched off
+    assert perms.mic_state(reader(dict(allow, HKLM="Deny"))) == "off"
+    assert perms.mic_state(reader({})) == "unknown"
+
+
+def test_welcome_state_and_screen_choice(tmp_path):
+    from windowsagent import perms
+    st = C.Settings(tmp_path)
+    assert st.onboarded is False and st.screen_read is True
+    w = perms.welcome_state(st, 9, "off")
+    assert w["step"] == 4 and w["mic"] == "off" and w["screen"] == "window"
+    assert [x["label"] for x in w["langs"]] == ["Hinglish", "English (UK)", "Hindi", "Auto"]
+    perms.apply_screen(st, "screenshots")
+    assert (st.screen_read, st.screenshots, perms.screen_choice(st)) == (True, True, "screenshots")
+    perms.apply_screen(st, "off")
+    assert (st.screen_read, st.screenshots, perms.screen_choice(st)) == (False, False, "off")
+    assert "British English" in tools.language_rule("english")
+    f = webui.schema(st, {})
+    assert any(x["key"] == "screen_read" for x in f)
+    assert any(b["id"] == "welcome_again" for x in f if x["kind"] == "buttons" for b in x["buttons"])
+
+
+def test_icon_and_anime_vendored():
+    root = Path(webui.__file__).resolve().parent
+    from PIL import Image
+    ico = Image.open(root / "assets" / "icon.ico")
+    assert (256, 256) in ico.info.get("sizes", {(256, 256)})
+    js = (root / "web" / "vendor" / "anime.umd.min.js").read_text("utf-8")
+    assert "@license MIT" in js[:300] and (root / "web" / "vendor" / "LICENSE-animejs.md").exists()
+    html = (root / "web" / "rovy.html").read_text("utf-8")
+    assert html.index("vendor/anime.umd.min.js") < html.index('src="rovy.js"')
+    page = (root / "web" / "rovy.js").read_text("utf-8")
+    assert "window.anime || null" in page and 'case "welcome"' in page and 'a: "minimize"' in page

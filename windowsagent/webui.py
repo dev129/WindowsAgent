@@ -103,6 +103,8 @@ def schema(st, extra: dict) -> list[dict]:
     # System access
     add("system", "system_tools", "bool", "Let Rovy delete files and run commands", st.system_tools,
         sub="Every time: your Allow first, then Windows' admin prompt")
+    add("system", "screen_read", "bool", "Screen access: Rovy may read the window you're working in", st.screen_read,
+        sub="Needed for tasks inside apps. Password, payment and bank screens are never read")
     add("system", "note_sys", "info", "", "Without asking: reading folders, finding files, opening apps.\n"
         "Asks every time (Allow, then Windows' admin prompt): deleting files (they go to the Recycle Bin), PowerShell or "
         "cmd commands, installs, services, the registry, Windows settings. A spoken \"yes\" doesn't count; click or type.\n"
@@ -135,7 +137,8 @@ def schema(st, extra: dict) -> list[dict]:
         "Logins, passwords, OTPs and payments are always yours: Rovy stops and doesn't read the screen.")
     add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space too) · \"Hi Rovy\" = talk · Ctrl+Alt+Q = stop · "
         "Esc twice = stop · mouse to the top-left corner = emergency stop")
-    add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "classic_settings", "label": "Old settings window"},
+    add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "welcome_again", "label": "Run first-start setup again"},
+                                                                {"id": "classic_settings", "label": "Old settings window"},
                                                                 {"id": "use_classic", "label": "Use the old plain windows"},
                                                                 {"id": "quit", "label": "Quit Rovy", "danger": True}])
     return f
@@ -173,7 +176,7 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
-                "system_tools"):
+                "system_tools", "screen_read"):
         if key in v:
             setattr(st, key, bool(v[key]))
     before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)

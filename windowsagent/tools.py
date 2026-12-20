@@ -38,7 +38,7 @@ When the task is done, or cannot be done, call finish with a short summary of wh
 LANGUAGE_RULES = {
     "hinglish": "Write ask_user questions and the finish summary in short, friendly Hinglish in Roman letters "
                 "(Hindi words in English letters, like a friend texting), 1-2 sentences, because they may be read aloud.",
-    "english": "Write ask_user questions and the finish summary in short, plain English, 1-2 sentences, because "
+    "english": "Write ask_user questions and the finish summary in short, plain British English (UK spelling), 1-2 sentences, because "
                "they may be read aloud.",
     "hindi": "Write ask_user questions and the finish summary in short, simple Hindi (Devanagari), 1-2 sentences, "
              "because they may be read aloud.",

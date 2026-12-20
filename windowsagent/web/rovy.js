@@ -19,6 +19,64 @@ function setLook(l) {
   r.setProperty("--a1", l.accent[0]); r.setProperty("--a2", l.accent[1]);
 }
 
+// ---------------------------------------------------------------- Blob buddy (0.7.0 icon), animated with anime.js
+// Moods: idle (blinks now and then), listening (breathes), thinking/working (bounces, looks around),
+// speaking (mouth moves), waiting (tilts, amber cheeks). Without anime.js it just sits there, smiling.
+const A = window.anime || null;
+let BUDDY_N = 0;
+function makeBuddy(el) {
+  if (!el) return null;
+  const id = "bg-b" + (BUDDY_N++);
+  el.innerHTML = `<svg viewBox="0 0 100 100" class="bsvg" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#748ffc"/><stop offset="1" stop-color="#9775fa"/></linearGradient></defs>
+    <g class="bbody"><path d="M50 9 C74 9 92 25 92 49 C92 75 74 93 50 93 C26 93 8 75 8 49 C8 25 26 9 50 9 Z" fill="url(#${id})"/>
+      <ellipse cx="37" cy="28" rx="12" ry="6.5" fill="#fff" opacity=".28"/>
+      <circle class="cheek" cx="25" cy="62" r="5" fill="#f783ac" opacity=".75"/><circle class="cheek" cx="75" cy="62" r="5" fill="#f783ac" opacity=".75"/>
+      <g class="beyes"><g><circle cx="37" cy="48" r="7" fill="#1b1e2c"/><circle cx="39" cy="45.5" r="2.4" fill="#fff"/></g>
+        <g><circle cx="63" cy="48" r="7" fill="#1b1e2c"/><circle cx="65" cy="45.5" r="2.4" fill="#fff"/></g></g>
+      <path class="bmouth" d="M40 63 Q50 72 60 63" stroke="#1b1e2c" stroke-width="5" fill="none" stroke-linecap="round"/></g></svg>`;
+  return { el, body: el.querySelector(".bbody"), eyes: el.querySelector(".beyes"), mouth: el.querySelector(".bmouth"),
+           cheeks: el.querySelectorAll(".cheek"), mood: "", anims: [], blink: null };
+}
+function buddyStop(b) {
+  for (const x of b.anims) { try { x.revert ? x.revert() : x.pause(); } catch (e) { /* already gone */ } }
+  b.anims = [];
+}
+function buddyBlink(b) {
+  if (!A) return;
+  clearTimeout(b.blink);
+  const once = () => {
+    if (b.mood !== "talking") A.animate(b.eyes, { scaleY: [1, 0.1, 1], duration: 220, ease: "inOutSine" });
+    b.blink = setTimeout(once, 2600 + Math.random() * 2400);
+  };
+  b.blink = setTimeout(once, 1200);
+}
+function buddyMood(b, mood) {
+  if (!b || b.mood === mood) return;
+  b.mood = mood;
+  buddyStop(b);
+  for (const c of b.cheeks) c.setAttribute("fill", mood === "waiting" ? "#ffa94d" : "#f783ac");
+  if (!A) return;
+  const add = (t, p) => b.anims.push(A.animate(t, p));
+  for (const t of [b.body, b.eyes, b.mouth]) { t.style.transformBox = "fill-box"; t.style.transformOrigin = "50% 50%"; }
+  if (mood === "listening") {
+    add(b.body, { scale: [1, 1.07], duration: 700, ease: "inOutSine", loop: true, alternate: true });
+  } else if (mood === "thinking" || mood === "working") {
+    add(b.body, { translateY: [0, -4], duration: 420, ease: "outQuad", loop: true, alternate: true });
+    add(b.eyes, { translateX: [-2.5, 2.5], duration: 900, ease: "inOutSine", loop: true, alternate: true });
+  } else if (mood === "talking") {
+    add(b.mouth, { scaleY: [1, 1.9], duration: 160, ease: "inOutSine", loop: true, alternate: true });
+    add(b.body, { scale: [1, 1.03], duration: 320, ease: "inOutSine", loop: true, alternate: true });
+  } else if (mood === "waiting") {
+    add(b.body, { rotate: [-6, 6], duration: 900, ease: "inOutSine", loop: true, alternate: true });
+  } else if (mood === "error") {
+    add(b.body, { translateX: [0, -3, 3, -2, 0], duration: 420, ease: "linear" });
+  } else {
+    add(b.body, { scale: [0.92, 1], duration: 380, ease: "outBack" });
+  }
+}
+const MOODS = { listening: "listening", thinking: "thinking", working: "working", speaking: "talking", waiting: "waiting", error: "error" };
+
 // ---------------------------------------------------------------- shared
 function buttons(box, list) {
   box.innerHTML = "";
@@ -88,6 +146,7 @@ function setPill(p) {
   BAR = !!p.bar;
   b.classList.toggle("bar", BAR);
   $("porb").classList.toggle("live", p.mode === "listening" || p.mode === "speaking");
+  buddyMood(PB, MOODS[p.mode] || "idle");
   $("ptitle").textContent = p.title || "Rovy";
   $("ptext").textContent = p.text || "";
   if (BAR && p.text !== undefined && (!wasBar || p.set_input)) $("pin").value = p.text || "";
@@ -225,12 +284,82 @@ function renderForm() {
   }
 }
 function setSettings(s) {
+  WELCOME = null; document.body.classList.remove("welcome"); $("foot").style.display = "";
+  $("nav").querySelectorAll(".wsteps").forEach((b) => b.remove());
   SECTIONS = s.sections; FIELDS = s.fields; VALUES = {};
   for (const f of FIELDS) if (f.value !== null && f.value !== undefined && !["info", "status", "buttons", "history"].includes(f.kind)) VALUES[f.key] = f.value;
   if (s.section) SECTION = s.section;
   if (s.no_save) NO_SAVE = s.no_save;
   if (s.header) setHeader(s.header);
   renderNav(); renderForm();
+}
+
+// ---------------------------------------------------------------- first start (0.7.0)
+let WELCOME = null;
+const WSTEPS = ["Language", "Microphone", "Screen access", "Ready"];
+function wbtn(label, act, extra, primary) {
+  const b = document.createElement("button");
+  b.className = "btn" + (primary ? " primary" : ""); b.textContent = label;
+  b.onclick = () => send(Object.assign({ a: act, step: WELCOME.step }, extra || {}));
+  return b;
+}
+function choice(list, cur, act) {
+  const box = document.createElement("div"); box.className = "wopts";
+  for (const o of list) {
+    const d = document.createElement("div");
+    d.className = "wopt" + (o.v === cur ? " sel" : "");
+    d.innerHTML = `<div class="r"></div><div><b>${esc(o.label)}</b><span class="muted">${esc(o.sub)}</span></div>`;
+    d.onclick = () => send({ a: act, v: o.v, step: WELCOME.step });
+    box.appendChild(d);
+  }
+  return box;
+}
+function renderWelcome(w) {
+  WELCOME = w;
+  document.body.classList.add("welcome");
+  const nav = $("nav");
+  nav.querySelectorAll("button,.wsteps").forEach((b) => b.remove());
+  const st = document.createElement("div"); st.className = "wsteps";
+  WSTEPS.forEach((t, i) => {
+    const n = i + 1, d = document.createElement("div");
+    d.className = n === w.step ? "on" : n < w.step ? "done" : "";
+    d.innerHTML = `<i>${n < w.step ? "✓" : n}</i>${esc(t)}`;
+    st.appendChild(d);
+  });
+  nav.appendChild(st);
+  const f = $("form"); f.innerHTML = "";
+  const head = (t, lead) => { $("stitle").textContent = t; const p = document.createElement("p"); p.className = "lead muted"; p.textContent = lead; f.appendChild(p); };
+  const foot = document.createElement("div"); foot.className = "wfoot";
+  if (w.step === 1) {
+    head("Which language should Rovy answer in?", "This is how Rovy talks to you. The Settings window stays in English (UK). You can change it later in Settings > Voice.");
+    f.appendChild(choice(w.langs, w.lang, "welcome_lang"));
+    foot.append(wbtn("Skip setup", "welcome_skip"), wbtn("Next", "welcome_step", { to: 2 }, true));
+  } else if (w.step === 2) {
+    head("Microphone, for \"Hi Rovy\"", "Rovy listens only for the wake word, on this laptop, with Windows' own speech engine. What you say after \"Hi Rovy\" goes to Gemini.");
+    const c = document.createElement("div"); c.className = "wcard";
+    const badge = w.mic === "on" ? '<span class="st ok">Windows: allowed</span>' : w.mic === "off" ? '<span class="st off">Windows: off for apps</span>' : '<span class="st">Windows: not sure</span>';
+    c.innerHTML = `<div class="hd"><b>Windows microphone access</b>${badge}</div><p class="muted">${w.mic === "on" ? "Windows already lets desktop apps use the mic." : "Windows has to let desktop apps use the mic. Rovy opens that page; switch on \"Let desktop apps access your microphone\", then press Check again."}</p>`;
+    const r = document.createElement("div"); r.className = "row"; r.style.justifyContent = "flex-start";
+    if (w.mic !== "on") r.append(wbtn("Open Windows mic settings", "welcome_mic_open", null, true), wbtn("Check again", "welcome_step", { to: 2 }));
+    c.appendChild(r); f.appendChild(c);
+    foot.append(wbtn("Back", "welcome_step", { to: 1 }), wbtn("Not now (type with Alt+Space)", "welcome_mic_skip"),
+                wbtn("Use \"Hi Rovy\"", "welcome_mic_yes", null, true));
+  } else if (w.step === 3) {
+    head("Screen access", "To do a task inside an app, Rovy reads the window you're working in. Password, payment and bank screens are never read. Rovy asks first: choose one.");
+    f.appendChild(choice(w.screens, w.screen, "welcome_screen"));
+    foot.append(wbtn("Back", "welcome_step", { to: 2 }), wbtn("Next", "welcome_step", { to: 4 }, true));
+  } else {
+    head("You're all set", "");
+    const lang = (w.langs.find((x) => x.v === w.lang) || {}).label || w.lang;
+    const scr = (w.screens.find((x) => x.v === w.screen) || {}).label || w.screen;
+    const c = document.createElement("div"); c.className = "wcard";
+    c.innerHTML = `<p>Replies: <b>${esc(lang)}</b><br>Voice: <b>${w.voice_on ? "\"Hi Rovy\" is on" : "off (type with Alt+Space)"}</b><br>Screen: <b>${esc(scr)}</b></p>` +
+      `<p class="muted">Alt+Space opens the type bar from any app. Deleting files or running commands always asks you first, then Windows asks too. You can change all of this in Settings.</p>`;
+    f.appendChild(c);
+    foot.append(wbtn("Back", "welcome_step", { to: 3 }), wbtn("Start using Rovy", "welcome_done", null, true));
+  }
+  f.appendChild(foot);
+  $("foot").style.display = "none";
 }
 
 function setHeader(h) { $("hname").textContent = h.name; $("hver").textContent = h.version + " · " + h.status; }
@@ -248,6 +377,7 @@ window.rovyRecv = function (m) {
     case "pill": setPill(m.pill); break;
     case "settings": setSettings(m.settings); break;
     case "header": setHeader(m.header); break;
+    case "welcome": if (m.header) setHeader(m.header); renderWelcome(m.welcome); break;
     case "history": setHistory(m.rows); break;
     case "section": SECTION = m.section; renderNav(); renderForm(); break;
     case "status": { const el = $("st-" + m.key); if (el) el.textContent = m.text; break; }
@@ -269,12 +399,15 @@ document.addEventListener("keydown", (e) => {
   if (VIEW === "pill") { if (BAR) send({ a: "hide_bar" }); }
   else send({ a: "hide" });
 });
+let PB = null;
 if (VIEW === "pill") {
+  PB = makeBuddy($("porb")); buddyBlink(PB); buddyMood(PB, "idle");
   wave();
   $("pstop").onclick = () => send({ a: "stop" });
   $("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); barSubmit(); } });
 }
 if (VIEW === "settings") {
+  const SB = makeBuddy($("sbuddy")); buddyBlink(SB); buddyMood(SB, "idle");
   $("save").onclick = () => send({ a: "save", values: VALUES });
   $("cancel").onclick = $("sclose").onclick = () => send({ a: "close" });
   $("smin").onclick = () => send({ a: "minimize" });

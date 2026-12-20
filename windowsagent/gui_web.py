@@ -384,14 +384,29 @@ class SettingsFrame(WebFrame):
     def on_ready(self):
         super().on_ready()
         extra = self.app.settings_extra()
+        if self.section == "welcome" or not self.app.settings.onboarded:
+            self.section = "welcome"
+            self.post({"type": "welcome", "welcome": self.app.welcome_state(1),
+                       "header": WU.header(VERSION, extra.get("update_note", ""))})
+            return
         self.post({"type": "settings", "settings": {"sections": WU.SECTIONS, "section": self.section,
                                                     "no_save": list(WU.NO_SAVE),
                                                     "header": WU.header(VERSION, extra.get("update_note", "")),
                                                     "fields": WU.schema(self.app.settings, extra)}})
 
     def go(self, section: str):
+        if self.section == "welcome" and section != "welcome":
+            return  # finish (or skip) the first-start steps first
         self.section = section
+        if section == "welcome":
+            self.post({"type": "welcome", "welcome": self.app.welcome_state(1)})
+            return
         self.post({"type": "section", "section": section})
+
+    def show_settings(self, section: str = "history"):
+        """After the first-start steps: the normal main window."""
+        self.section = section
+        self.on_ready()
 
     def refresh_history(self):
         self.post({"type": "history", "rows": self.app.history_rows()})
@@ -420,6 +435,10 @@ class SettingsFrame(WebFrame):
             self.app.settings_action(str(m.get("id")), m.get("values") or {}, self)
         elif a == "history":
             self.refresh_history()
+        elif a.startswith("welcome_"):
+            st = self.app.welcome_action(a, m, self)
+            if st is not None:
+                self.post({"type": "welcome", "welcome": st})
         else:
             super().on_action(m)
 

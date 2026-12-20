@@ -1,42 +1,52 @@
 name: upgrade
-# The 0.5.0 portable app (the one on the laptop) updates itself to the published version.
+# Real older portable apps (0.5.0, and 0.6.0 = what the laptop has now) update themselves to the published version.
 on:
   push:
     paths: ["dist/latest.json", "dist/staging-latest.json", "tests/upgrade_check.py", ".github/workflows/upgrade.yml"]
   workflow_dispatch:
 jobs:
-  from-0-5-0:
+  upgrade:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - from: "0.5.0"
+            zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/6b41026/dist/WindowsAgent-0.5.0-portable.zip"
+            dir: "WindowsAgent"
+          - from: "0.6.0"
+            zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/ecc94cf/dist/Rovy-0.6.0-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
-      - name: Get the 0.5.0 portable app
+      - name: Get the ${{ matrix.from }} portable app
         shell: pwsh
         run: |
-          Invoke-WebRequest https://raw.githubusercontent.com/dev129/WindowsAgent/6b41026/dist/WindowsAgent-0.5.0-portable.zip -OutFile old.zip
+          Invoke-WebRequest ${{ matrix.zip }} -OutFile old.zip
           Expand-Archive old.zip -DestinationPath C:\rovytest
-          Get-ChildItem C:\rovytest\WindowsAgent
-      - name: 0.5.0 finds and installs the update
+          Get-ChildItem C:\rovytest\${{ matrix.dir }}
+      - name: ${{ matrix.from }} finds and installs the update
         shell: pwsh
         run: |
           $env:APPDATA = "C:\rovytest\appdata"; New-Item -ItemType Directory $env:APPDATA | Out-Null
           $url = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
           "update url: $url"
-          C:\rovytest\WindowsAgent\python\python.exe tests\upgrade_check.py before C:\rovytest\WindowsAgent\app $url
+          C:\rovytest\${{ matrix.dir }}\python\python.exe tests\upgrade_check.py before C:\rovytest\${{ matrix.dir }}\app $url
           if ($LASTEXITCODE) { exit 1 }
       - name: After the update (new process)
         shell: pwsh
         run: |
           $env:APPDATA = "C:\rovytest\appdata"
-          C:\rovytest\WindowsAgent\python\python.exe tests\upgrade_check.py after C:\rovytest\WindowsAgent\app
+          C:\rovytest\${{ matrix.dir }}\python\python.exe tests\upgrade_check.py after C:\rovytest\${{ matrix.dir }}\app
           if ($LASTEXITCODE) { exit 1 }
       - name: Updated app starts (screenshots)
         shell: pwsh
         timeout-minutes: 4
         run: |
           $env:APPDATA = "C:\rovytest\appdata"; $env:WINDOWSAGENT_SHOTS = "$PWD\shots\upgraded"
-          C:\rovytest\WindowsAgent\python\python.exe -c "import sys; sys.path.insert(0, r'C:\rovytest\WindowsAgent\app'); from windowsagent.gui import main; main()"
+          C:\rovytest\${{ matrix.dir }}\python\python.exe -c "import sys; sys.path.insert(0, r'C:\rovytest\${{ matrix.dir }}\app'); from windowsagent.gui import main; main()"
           Get-ChildItem shots\upgraded
-          if ((Get-ChildItem shots\upgraded\*.png).Count -ne 4) { exit 1 }
+          if ((Get-ChildItem shots\upgraded\*.png).Count -ne 5) { exit 1 }
       - name: Print screenshots (base64)
         if: always()
         run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.parent.name+'-'+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').rglob('*.png'))]"

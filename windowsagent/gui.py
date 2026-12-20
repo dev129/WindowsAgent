@@ -913,7 +913,9 @@ class AgentApp(wx.App):
         self.look_timer.Bind(wx.EVT_TIMER, lambda e: self._check_look())
         self.look_timer.Start(30_000)
         self.from_hotkey = False
-        if "--background" not in sys.argv and not self.shots_dir:
+        if self.web and not self.settings.onboarded and not self.shots_dir:
+            self.open_settings("welcome")  # first start (or first start of 0.7.0): ask, don't assume
+        elif "--background" not in sys.argv and not self.shots_dir:
             if self.web:
                 self.open_settings("history")
             else:
@@ -1000,6 +1002,38 @@ class AgentApp(wx.App):
         self.pill.open_bar()
         if self.mcp.path.exists() and not self.mcp.started:
             self.start_mcp()
+
+    # --- first start (0.7.0): language, microphone, screen access, each asked
+    def welcome_state(self, step: int) -> dict:
+        from . import perms
+        return perms.welcome_state(self.settings, step, perms.mic_state())
+
+    def welcome_action(self, a: str, m: dict, win):
+        from . import perms
+        st, step = self.settings, int(m.get("step") or 1)
+        if a == "welcome_lang":
+            v = str(m.get("v"))
+            if v in ("hinglish", "english", "hindi", "auto"):
+                st.reply_language = v
+        elif a == "welcome_mic_open":
+            perms.open_mic_settings()
+        elif a == "welcome_mic_skip":
+            st.voice_on = False
+            self.voice.apply_settings(restart=True)
+            step = 3
+        elif a == "welcome_mic_yes":
+            st.voice_on = True
+            self.voice.apply_settings(restart=True)
+            step = 3
+        elif a == "welcome_screen":
+            perms.apply_screen(st, str(m.get("v")))
+        elif a == "welcome_step":
+            step = int(m.get("to") or step)
+        elif a in ("welcome_done", "welcome_skip"):
+            st.onboarded = True
+            win.show_settings("history")
+            return None
+        return self.welcome_state(step)
 
     def history_rows(self) -> list[dict]:
         import datetime as _dt
@@ -1150,10 +1184,21 @@ class AgentApp(wx.App):
                 info["glow_voice"] = self.glow.state if self.glow else None
                 p.finish()
                 self.history.add("6 zip files Recycle Bin mein bheji", "admin", "", "Allowed")
-                self.open_settings("history")
-                wx.CallLater(3500, step, 6)
+                info["onboarded_before"] = self.settings.onboarded
+                self.open_settings("history")  # not onboarded yet: the first-start steps come first
+                wx.CallLater(3500, step, 51)
+            elif i == 51:
+                w = self.settings_win
+                w.post({"type": "welcome", "welcome": self.welcome_state(3)})
+                wx.CallLater(1200, step, 52)
+            elif i == 52:
+                screen("4-first-start.png")
+                info["mic_state"] = self.welcome_state(2)["mic"]
+                self.welcome_action("welcome_done", {}, self.settings_win)
+                wx.CallLater(2500, step, 6)
             elif i == 6:
-                screen("4-settings-history.png")
+                screen("5-settings-history.png")
+                info["onboarded_after"] = self.settings.onboarded
                 info["glow_after"] = self.glow.state if self.glow else None
                 info["web"] = self.web
                 info["tray"] = bool(self.tray and self.tray.IsIconInstalled())
@@ -1386,6 +1431,14 @@ class AgentApp(wx.App):
             self.voice.follow_up()
 
     def _start_loop(self, text: str):
+        if not self.settings.screen_read:  # he said "Not now" to screen access
+            msg = ("Screen access is off, so I can't work inside apps. Turn it on in Settings > System access, "
+                   "or ask for a quick command (volume, apps, files, Calendar).")
+            self.history.add(text, "voice" if self.last_spoken else "bar", msg)
+            self._history_changed()
+            self.say_ui(msg)
+            self.speaker.say(msg)
+            return
         self.hist_id = self.history.add(text, "voice" if self.last_spoken else "bar", "…")
         self._history_changed()
         self.frame.set_running(True)
@@ -1614,6 +1667,10 @@ class AgentApp(wx.App):
             self.settings._set("ui", "classic")
             say("Next time Rovy opens in the old plain windows. To come back to glass: old Settings > General > "
                 "tick \"Naya glass look\".")
+        elif aid == "welcome_again":
+            self.settings.onboarded = False
+            win.section = "welcome"
+            win.on_ready()
         elif aid == "history_clear":
             self.history.clear()
             win.refresh_history()
