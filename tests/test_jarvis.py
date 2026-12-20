@@ -548,8 +548,10 @@ def test_agent_stops_on_user_interrupt(tmp_path):
 
     class Moving(ScriptedLLM):
         def create_message(self, body):
+            if not w._acted:
+                w.note_own_input(*pos[0])  # Rovy clicked something on an earlier step
             t[0] += 2
-            pos[0] = (pos[0][0] + 300, 0)  # the user grabs the mouse while the model thinks
+            pos[0] = (pos[0][0] + 300, 0)  # then the user grabs the mouse while the model thinks
             w.step()
             return super().create_message(body)
 
@@ -558,4 +560,24 @@ def test_agent_stops_on_user_interrupt(tmp_path):
     loop.running = True
     loop.run_task("x", from_current=False)
     assert any("moved the mouse" in t_ for k, t_ in logs)
+    assert "moved the mouse" in loop.last_reason  # 0.7.2: the bar shows this, not a bare "Ruk gaya"
     assert w._armed is False
+
+
+def test_mouse_move_before_rovy_acts_does_not_stop():
+    """0.7.2: typing in the bar and then moving the mouse while Rovy is still thinking is fine."""
+    t = [0.0]
+    pos = [(0, 0)]
+    w = InterruptWatcher(lambda: False, lambda: pos[0], clock=lambda: t[0])
+    w.arm()
+    t[0] = 2.0
+    pos[0] = (800, 400)
+    w.step()
+    assert w.triggered() is None
+    w.note_own_input(800, 400)  # now Rovy clicks
+    t[0] = 3.0
+    w.step()
+    pos[0] = (100, 100)
+    t[0] = 4.0
+    w.step()
+    assert "mouse" in w.triggered()

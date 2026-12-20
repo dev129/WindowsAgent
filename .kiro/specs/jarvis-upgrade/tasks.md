@@ -81,3 +81,14 @@
 - [x] 38. Wake words "hi rovy, hey rovy, ok rovy" (schema 7), voice on by default
 - [x] 39. Windows CI: tests, admin path, screenshots, real Alt+Space; upgrade from 0.5.0 and 0.6.0; installer; published dist/latest.json 0.7.0
 - [x] 40. His extra asks: Blob buddy icon (B), anime.js mascot, first-start language/mic/screen, '–' minimises, installer asks desktop shortcut, Settings in English (UK)
+- [x] 41. 0.7.1: Rovy comes back after an update; a stuck old Rovy no longer blocks opening (restart CI)
+
+## 0.7.2
+- [x] 42. The bar and History show why a task stopped (no bare "Ruk gaya"); 429 explained
+- [x] 43. Crash records: faulthandler (crash-native.log), errors.log from every thread, "closed without quitting" note
+- [x] 44. Mouse move stops a task only after Rovy has used the mouse/keyboard itself; Gmail skill (no MCP needed); UI Automation stops at 350 elements
+- [x] 45. Diagnostics: Settings page, tray item, "kya dikkat hai"; checks key/model/quota, internet, Calendar, MCP/Node, mic/wake word, last task; Copy report (masked)
+- [x] 46. Wake word: confidence 0.75, decoy words in the grammar, ignored while the speakers play (Core Audio peak meter), "stop" still works
+- [x] 47. Black window: tint under the blur, no glass on battery saver, "Safe drawing" setting, bar page ping/pong and auto re-create
+- [x] 48. Smaller bar (440 wide, 300 max), compact talking blob in the middle (320 wide), mouth moves while replies are spoken; stop reasons spoken
+- [x] 49. Update race: a restarting old Rovy that answers the open request and then quits no longer leaves no Rovy running

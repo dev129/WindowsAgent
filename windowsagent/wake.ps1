@@ -1,7 +1,9 @@
 # WindowsAgent wake word listener. Uses Windows' built-in speech recognizer (System.Speech) with a
 # tiny grammar, so nothing is downloaded and it costs almost no CPU. Writes one line per event:
 #   READY <recognizer culture>   |   HEARD <phrase>|<confidence>   |   ERROR <message>
-param([string]$Phrases = "hey jarvis|ok jarvis", [string]$Extra = "stop")
+param([string]$Phrases = "hey jarvis|ok jarvis", [string]$Extra = "stop", [string]$Decoys = "")
+# 0.7.2: decoys are ordinary words and phrases. With only the wake words in the grammar, any speech
+# (a YouTube video) is matched to the nearest wake word; with decoys it matches a decoy and is dropped.
 $ErrorActionPreference = 'Stop'
 try {
   Add-Type -AssemblyName System.Speech
@@ -20,6 +22,11 @@ try {
     $choices.Add($w.Trim())
     foreach ($e in $extra) { $choices.Add(($w.Trim() + ' ' + $e.Trim())) }
   }
+  $decoy = @{}
+  foreach ($d in ($Decoys.Split('|') | Where-Object { $_.Trim() -ne '' })) {
+    $t = $d.Trim()
+    if (-not $decoy.ContainsKey($t)) { $decoy[$t] = 1; $choices.Add($t) }
+  }
   $gb = New-Object System.Speech.Recognition.GrammarBuilder
   $gb.Culture = $pick.Culture
   $gb.Append($choices)
@@ -29,7 +36,7 @@ try {
   [Console]::Out.Flush()
   while ($true) {
     $res = $engine.Recognize([TimeSpan]::FromSeconds(10))
-    if ($res -ne $null) {
+    if ($res -ne $null -and -not $decoy.ContainsKey($res.Text)) {
       [Console]::WriteLine('HEARD ' + $res.Text + '|' + [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0:0.00}', $res.Confidence))
       [Console]::Out.Flush()
     }

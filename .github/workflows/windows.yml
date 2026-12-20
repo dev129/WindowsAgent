@@ -17,6 +17,9 @@ jobs:
       - name: Admin path (run as admin, Recycle Bin)
         timeout-minutes: 3
         run: python tests/elevate_check.py
+      - name: Speaker meter (wake word ignores videos)
+        timeout-minutes: 1
+        run: python tests/meter_check.py
       - name: UI screenshots + Start menu shortcut
         timeout-minutes: 5
         run: |

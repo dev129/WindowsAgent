@@ -91,7 +91,7 @@ body.bar .ph { padding: 2px 2px 4px; }
 body.bar #steps, body.bar #pans:not(:empty) { border-top: 1px solid var(--line); padding-top: 10px; }
 body.bar #steps { padding-left: 8px; }
 body:not(.bar) .kbd.esc2 { display: inline; }
-#pans { font-size: 14px; line-height: 1.5; padding: 0 8px 4px; max-height: 300px; overflow: auto; user-select: text; display: grid; gap: 5px; }
+#pans { font-size: 14px; line-height: 1.5; padding: 0 8px 4px; max-height: 170px; overflow: auto; user-select: text; display: grid; gap: 5px; }
 #pans:empty { display: none; }
 #pans .p { white-space: pre-wrap; word-wrap: break-word; }
 #pans .frow { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border-radius: 9px; background: var(--card); font-size: 13px; }
@@ -173,3 +173,19 @@ body.welcome #form { display: flex; flex-direction: column; }
 .st.off { background: rgba(255,169,77,.18); color: #ffc078; border-color: rgba(255,169,77,.4); }
 .st.ok { background: rgba(81,207,102,.18); color: #8ce99a; border-color: rgba(140,233,154,.35); }
 .wfoot { margin-top: auto; display: flex; gap: 10px; justify-content: flex-end; padding: 14px 0 4px; border-top: 1px solid var(--line); }
+
+/* 0.7.2 check-up report */
+.f pre.report { margin: 0; padding: 10px 12px; max-height: 330px; overflow: auto; font: 12px/1.45 "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text;
+  background: rgba(127,127,127,.12); border-radius: 10px; }
+
+/* 0.7.2 compact pill: the blob in the middle, one or two lines under it; much less screen */
+body.compact #pill { padding: 12px 14px 10px; gap: 6px; border-radius: 26px; }
+body.compact .ph { flex-direction: column; gap: 6px; text-align: center; }
+body.compact #porb { width: 58px; height: 58px; }
+body.compact .wave, body.compact .spin, body.compact #pin, body.compact .kbd { display: none !important; }
+body.compact .ph .t { width: 100%; }
+body.compact .ph .t div { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13.5px; }
+body.compact #steps { padding: 0 4px; font-size: 12.5px; }
+body.compact #pans { padding: 0 4px 2px !important; font-size: 13.5px; max-height: 130px; }
+body.compact #pstop { align-self: center; }

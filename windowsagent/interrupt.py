@@ -1,5 +1,7 @@
 """Stop switches during a task (OpenUltron Pilot idea): Esc twice within a second, or you moving the
-mouse yourself. The agent's own mouse moves and Esc presses are announced first, so they don't count.
+mouse yourself. 0.7.2: a mouse move counts only once Rovy has used the mouse or keyboard itself in this
+task; before that (it is still thinking, or only reading) the mouse is simply yours and moving it
+doesn't stop anything. Esc twice always stops. The agent's own mouse moves and Esc presses are announced first, so they don't count.
 Pure logic; the Windows poller in winapi feeds it key state and cursor position."""
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ class InterruptWatcher:
         self._was_down = False
         self._anchor: tuple[int, int] | None = None
         self._quiet_until = 0.0
+        self._acted = False  # Rovy has moved the mouse / pressed keys in this task
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -33,6 +36,7 @@ class InterruptWatcher:
             self._presses = []
             self._anchor = self.cursor()
             self._quiet_until = self.clock() + OWN_GRACE
+            self._acted = False
             self._armed = True
 
     def disarm(self) -> None:
@@ -43,6 +47,7 @@ class InterruptWatcher:
         """Call before/after the agent moves the mouse or presses keys."""
         with self._lock:
             self._quiet_until = self.clock() + OWN_GRACE
+            self._acted = True
             if x is not None and y is not None:
                 self._anchor = (x, y)
 
@@ -63,7 +68,7 @@ class InterruptWatcher:
                     self.reason = "Stopped: you pressed Esc twice."
             self._was_down = down
             pos = self.cursor()
-            if quiet or self._anchor is None:
+            if quiet or self._anchor is None or not self._acted:
                 self._anchor = pos
             elif abs(pos[0] - self._anchor[0]) + abs(pos[1] - self._anchor[1]) > MOVED_PX:
                 self.reason = "Stopped: you moved the mouse, so I let go."

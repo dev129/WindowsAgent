@@ -8,6 +8,7 @@ import datetime as _dt
 import json
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -126,6 +127,8 @@ class AgentLoop:
         self._stop_reason: str | None = None
         self._thread: threading.Thread | None = None
         self.on_finished: Callable[[str, bool], None] = lambda s, ok: None
+        self.on_error: Callable[[str, str], None] | None = None  # writes errors.log (0.7.2)
+        self.last_reason = ""
 
     # ------------------------------------------------------------------ control
 
@@ -179,6 +182,7 @@ class AgentLoop:
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
                       "cache_creation_input_tokens": 0}
         summary, ok = "Stopped", False
+        self.last_reason = ""  # why the task stopped, in his words; the UI shows it (0.7.2)
         try:
             provider = self.settings.provider
             self.client = self.clients[provider]
@@ -257,11 +261,11 @@ class AgentLoop:
         except Stopped as s:
             summary, ok = str(s) or "Stopped", False
             self.log("system", summary)
-            summary = ""
+            self.last_reason, summary = summary, ""
         except Cancelled:
             summary, ok = self._stop_reason or "Stopped", False
             self.log("system", summary)
-            summary = ""
+            self.last_reason, summary = summary, ""
         except ApiError as e:
             name = self.client.name
             bad_key = e.status in (401, 403) or (e.status == 400 and "api key" in str(e).lower())
@@ -273,12 +277,20 @@ class AgentLoop:
                 msg = str(e)
             else:
                 msg = f"{name} API error {e.status} ({e.type}): {e}"
+                if e.status == 429:
+                    msg = (f"{name} says the limit is reached for now (429). Wait a minute and try again, "
+                           f"or pick a lighter model in Settings. ({e})")
             self.log("error", msg)
-            summary = ""
+            self.last_reason, summary = msg, ""
         except Exception as e:  # keep the app alive whatever happens
             msg = self._stop_reason or f"Error: {type(e).__name__}: {e}"
             self.log("system" if self._stop_reason else "error", msg)
-            summary = ""
+            self.last_reason, summary = msg, ""
+            if not self._stop_reason and self.on_error is not None:
+                try:
+                    self.on_error("Task error", traceback.format_exc())
+                except Exception:
+                    pass
         finally:
             if self.interrupt is not None:
                 self.interrupt.disarm()

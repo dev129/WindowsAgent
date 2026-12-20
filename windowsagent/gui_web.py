@@ -84,6 +84,10 @@ class WebFrame(wx.Frame):
             m = json.loads(e.GetString())
         except ValueError:
             return
+        if m.get("a") == "pong":
+            import time as _t
+            self.last_pong = _t.monotonic()
+            return
         if m.get("a") == "ready":
             self.ready = True
             self.on_ready()
@@ -142,7 +146,8 @@ class WebFrame(wx.Frame):
         if not self:
             return
         w, h = self.GetSize()
-        self.glass_info = GL.apply(self.GetHandle(), self.app.glass_on(), (w, h), self.FromDIP(self.RADIUS))
+        self.glass_info = GL.apply(self.GetHandle(), self.app.glass_on(), (w, h), self.FromDIP(self.RADIUS),
+                                   dark=bool(getattr(self.app, "dark", True)))
 
     def apply_theme(self):
         self.post({"type": "look", "look": self.app.look()})
@@ -200,7 +205,10 @@ class PillFrame(WebFrame):
 
     def __init__(self, app):
         tmp = wx.Frame(None)
-        self.w, self.h0, self.gap = tmp.FromDIP(560), tmp.FromDIP(64), tmp.FromDIP(10)
+        # 0.7.2 (his ask: "itni jagah nahi chahiye"): 440 wide for typing / Allow cards (was 560),
+        # 320 for the talking blob, and never taller than 300
+        self.w, self.h0, self.gap = tmp.FromDIP(440), tmp.FromDIP(64), tmp.FromDIP(10)
+        self.w_compact, self.h_max = tmp.FromDIP(320), tmp.FromDIP(300)
         tmp.Destroy()
         super().__init__(app, "pill", (self.w, self.h0), f"{APP_NAME} status",
                          wx.STAY_ON_TOP | wx.FRAME_TOOL_WINDOW)
@@ -219,9 +227,9 @@ class PillFrame(WebFrame):
     def on_action(self, m):
         a = m.get("a")
         if a == "size":
-            h = max(self.h0, min(self.FromDIP(460), self.FromDIP(int(m.get("h") or 0))))  # page sends CSS px (DIP)
-            if h != self.GetSize()[1]:
-                self.SetSize((self.w, h))
+            h = max(self.h0, min(self.h_max, self.FromDIP(int(m.get("h") or 0))))  # page sends CSS px (DIP)
+            if (self.width(), h) != tuple(self.GetSize()):
+                self.SetSize((self.width(), h))
                 self._place()
             return
         if a == "submit":
@@ -286,6 +294,13 @@ class PillFrame(WebFrame):
         if self.bar and self.IsActive():
             self.wv.SetFocus()  # a resize must never take the typing away from the bar
 
+    def compact(self) -> bool:
+        """The small round look: blob in the middle, one line under it (not typing, no Allow card)."""
+        return not self.bar and not self.wait
+
+    def width(self) -> int:
+        return self.w_compact if self.compact() else self.w
+
     def _place(self):
         area = wx.Display(0).GetClientArea()
         w, h = self.GetSize()
@@ -294,8 +309,11 @@ class PillFrame(WebFrame):
         self.SetPosition((x, y))
 
     def _push(self, focus: bool = False, set_input: bool = False):
+        if self.GetSize()[0] != self.width():
+            self.SetSize((self.width(), self.GetSize()[1]))
         self.post({"type": "pill", "pill": {"mode": self.mode, "title": self.title, "text": self.text,
-                                            "steps": self.steps[-5:], "wait": self.wait, "bar": self.bar,
+                                            "steps": self.steps[-3:], "wait": self.wait, "bar": self.bar,
+                                            "compact": self.compact(),
                                             "answer": self.answer, "error": self.error, "focus": focus,
                                             "set_input": set_input}})
         self._place()
@@ -447,7 +465,7 @@ class Tray(wx.adv.TaskBarIcon):
     """Rovy keeps running here when the windows are closed. Quit is the only way to stop it."""
     def __init__(self, app):
         super().__init__()
-        self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "update", "autostart", "quit")}
+        self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "diagnose", "update", "autostart", "quit")}
         self.app = app
         self.update_note = ""
         self.icon = wx.Icon(str(ICON), wx.BITMAP_TYPE_ICO) if ICON.exists() else wx.Icon()
@@ -459,6 +477,7 @@ class Tray(wx.adv.TaskBarIcon):
         self.Bind(wx.EVT_MENU, lambda e: app.open_bar(), id=i["bar"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_wake(), id=i["wake"])
         self.Bind(wx.EVT_MENU, lambda e: app.open_settings("history"), id=i["history"])
+        self.Bind(wx.EVT_MENU, lambda e: app.open_diagnostics(), id=i["diagnose"])
         self.Bind(wx.EVT_MENU, lambda e: app.check_updates(manual=True), id=i["update"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_autostart(), id=i["autostart"])
         self.Bind(wx.EVT_MENU, lambda e: app.quit(), id=i["quit"])
@@ -474,6 +493,7 @@ class Tray(wx.adv.TaskBarIcon):
         m.Append(i["bar"], "Type karo\tAlt+Space")
         m.Append(i["wake"], "\"hi rovy\" sunna roko" if st.voice_on else "\"hi rovy\" sunna chalu karo")
         m.Append(i["history"], "History")
+        m.Append(i["diagnose"], "Diagnose (kya dikkat hai?)")
         m.AppendSeparator()
         if self.update_note:
             m.Append(wx.ID_ANY, self.update_note).Enable(False)

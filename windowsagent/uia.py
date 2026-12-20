@@ -163,15 +163,15 @@ class WindowsDevice:
         els: list[UiElement] = []
         skipped = 0
         for i in range(n):
+            if len(els) >= MAX_ELEMENTS:
+                skipped = n - i  # 0.7.2: big pages (Gmail) have thousands; don't touch the rest
+                break
             try:
                 e = arr.GetElement(i)
                 el = self._to_element(e, len(els) + 1, (wl, wt, wr, wb))
             except Exception:
                 continue
             if el is None:
-                continue
-            if len(els) >= MAX_ELEMENTS:
-                skipped += 1
                 continue
             els.append(el)
         screen.elements = els

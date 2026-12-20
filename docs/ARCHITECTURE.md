@@ -277,3 +277,9 @@ mcp_client.py MCP_PRESETS (files / memory / browser), add_preset(), node_version
   file, deletes the job folder. Deletes use Microsoft.VisualBasic FileSystem ... SendToRecycleBin. The agent
   asks with `gate.confirm(kind="admin")` first (click or typed only, not voice); `plan_delete` and
   `blocked_reason` refuse system places and security-weakening commands before anything is shown.
+
+## 0.7.2
+- `diagnose.py` (pure, tested on Linux): `install_crash_logging` (faulthandler → `crash-native.log`, sys/threading excepthooks → `errors.log`), `mark_running`/`mark_task`/`mark_clean_exit` (`running.flag`: a start that finds it says the last run ended suddenly, with the task it was doing), `Env` + `run()` checks + `report()` text. Every log line and detail goes through `mask()`; the Gemini key is only sent in the `x-goog-api-key` header of a 16-token probe.
+- `AgentLoop.last_reason` keeps why a task stopped; `webui.end_text` shows it in the bar and History instead of a bare "Ruk gaya".
+- `InterruptWatcher`: a mouse move counts only after the agent's own input in that task (Esc twice always counts).
+- Settings section "Diagnostics" (field kind `report`), tray "Diagnose", and the phrases in `diagnose.is_diagnose_ask`.

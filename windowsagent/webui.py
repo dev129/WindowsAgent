@@ -9,9 +9,9 @@ from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, PROVIDERS
 PROVIDER_LABELS = {"gemini": "Gemini (Google, free tier)", "claude": "Claude (Anthropic, paid)",
                    "ollama": "Ollama (on this laptop, no key)"}
 SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("calendar", "Google Calendar"),
-            ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("about", "About"))
+            ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("diagnostics", "Diagnostics"), ("about", "About"))
 # sections where the page shows no Save button (nothing to save there)
-NO_SAVE = ("history", "about")
+NO_SAVE = ("history", "diagnostics", "about")
 
 
 def js_call(fn: str, payload) -> str:
@@ -123,6 +123,8 @@ def schema(st, extra: dict) -> list[dict]:
         sub="A thin line like Google Assistant's; amber means Rovy needs your Allow")
     add("look", "accent", "swatches", "Accent colour", st.accent,
         options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Colour of the orb and buttons")
+    add("look", "safe_drawing", "bool", "Safe drawing (use this if Rovy's window turns black)", st.safe_drawing,
+        sub="No graphics-card effects, solid look; takes effect when Rovy restarts")
     add("look", "note_look", "info", "", "If Windows' \"Transparency effects\" are off, Rovy stays solid by itself.")
 
     # Updates
@@ -131,6 +133,14 @@ def schema(st, extra: dict) -> list[dict]:
     add("updates", "buttons_upd", "buttons", "", None, buttons=[{"id": "check_updates", "label": "Check for updates", "primary": True}])
     add("updates", "note_upd", "info", "", "New versions come from GitHub, the checksum is verified, and an update is only "
         "applied once a task has finished. Your key and settings stay the same.")
+
+    # Diagnostics (0.7.2): a check-up in plain words he can copy and send
+    add("diagnostics", "note_diag", "info", "", "Checks the Gemini key and model, internet, Google Calendar, MCP tools, "
+        "the microphone and wake word, and why the last task stopped. Keys and passwords never appear in the report.")
+    add("diagnostics", "buttons_diag", "buttons", "", None, buttons=[
+        {"id": "diag_run", "label": "Run check-up", "primary": True}, {"id": "diag_copy", "label": "Copy report"},
+        {"id": "diag_folder", "label": "Open logs folder"}])
+    add("diagnostics", "diag_report", "report", "", extra.get("diag_report") or "Press Run check-up.")
 
     # About
     add("about", "about", "info", "", f"Rovy {extra.get('version', '')} · Gemini brain · your laptop, your rules. "
@@ -176,7 +186,7 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
-                "system_tools", "screen_read"):
+                "system_tools", "screen_read", "safe_drawing"):
         if key in v:
             setattr(st, key, bool(v[key]))
     before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
@@ -218,3 +228,15 @@ def pill_mode(voice_state: str) -> str:
     """ui_theme.voice_state() names -> pill modes."""
     return {"listening": "listening", "thinking": "thinking", "speaking": "speaking", "working": "working",
             "waiting": "waiting", "error": "error"}.get(voice_state, "done")
+
+
+def end_text(summary: str, ok: bool, reason: str = "") -> str:
+    """What the bar and History say when a task ends. 0.7.2: never a bare "Ruk gaya" that hides why."""
+    if summary:
+        return summary
+    if ok:
+        return "Ho gaya."
+    reason = (reason or "").strip()
+    if not reason:
+        return "Ruk gaya. Wajah pata nahi chali: tray > Diagnose (ya likho \"kya dikkat hai\")."
+    return "Ruk gaya: " + reason

@@ -388,14 +388,39 @@ class Recorder:  # pragma: no cover - needs a microphone
                     return b"".join(out)
 
 
+WAKE_MIN_CONF = 0.75  # 0.7.2: was 0.55, which let video speech through
+DECOYS = ("hi", "hey", "okay", "ok", "hello", "hi there", "hey there", "rolling", "roti", "robbie", "ruby", "rocky",
+          "honey", "money", "every", "very", "row", "rove", "road", "lovely", "rover", "royal", "high", "hire",
+          "the video", "subscribe", "like", "and", "so", "yes", "no", "right", "really", "you know", "actually",
+          "today", "everyone", "guys", "what", "now", "here", "there", "this", "that", "music", "game", "play")
+
+
+def wake_accept(phrase: str, conf: float, wake_phrases: list[str], media_playing: bool,
+                min_conf: float = WAKE_MIN_CONF) -> bool:
+    """Pure (tested): wake only on one of his wake phrases (or "<phrase> stop"), said clearly, and never
+    while sound is coming out of the speakers (a video or song)."""
+    p = re.sub(r"[^a-z ]", "", (phrase or "").lower()).strip()
+    wakes = [re.sub(r"[^a-z ]", "", w.lower()).strip() for w in wake_phrases]
+    if not p or not any(p == w or p == w + " stop" for w in wakes if w):
+        return False
+    if conf < min_conf:
+        return False
+    if p.endswith(" stop"):
+        return True  # "hi rovy stop" works while Rovy itself is talking (that sound is ours)
+    return not media_playing
+
+
 class WakeListener:  # pragma: no cover - Windows
     """Runs wake.ps1 and calls on_heard(phrase) for each recognised phrase (confidence >= min_conf)."""
 
     def __init__(self, phrases: list[str], on_heard: Callable[[str], None], on_error: Callable[[str], None],
-                 on_ready: Callable[[str], None] = lambda c: None, min_conf: float = 0.55):
+                 on_ready: Callable[[str], None] = lambda c: None, min_conf: float = WAKE_MIN_CONF):
         self.phrases, self.on_heard, self.on_error, self.on_ready = phrases, on_heard, on_error, on_ready
         self.min_conf = min_conf
         self.proc: subprocess.Popen | None = None
+        from .audiometer import OutputMeter
+        self.meter = OutputMeter()
+        self.ignored = 0  # phrases dropped (video playing / unclear); Diagnose shows it
 
     def start(self) -> None:
         clean = [re.sub(r"[^a-z ]", "", p.lower()).strip() for p in self.phrases]
@@ -403,9 +428,11 @@ class WakeListener:  # pragma: no cover - Windows
         flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
         self.proc = subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-             str(WAKE_SCRIPT), "-Phrases", "|".join(clean), "-Extra", "stop"],
+             str(WAKE_SCRIPT), "-Phrases", "|".join(clean), "-Extra", "stop",
+             "-Decoys", "|".join(d for d in DECOYS if d not in clean)],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace", creationflags=flags)
+        self.meter.start()
         threading.Thread(target=self._read, name="wake", daemon=True).start()
 
     def _read(self) -> None:
@@ -424,12 +451,15 @@ class WakeListener:  # pragma: no cover - Windows
                     c = float(conf)
                 except ValueError:
                     c = 0.0
-                if c >= self.min_conf:
+                if wake_accept(phrase, c, self.phrases, self.meter.playing(), self.min_conf):
                     self.on_heard(phrase.strip().lower())
+                else:
+                    self.ignored += 1
         if p.poll() not in (None, 0):
             self.on_error("wake listener band ho gaya")
 
     def stop(self) -> None:
+        self.meter.stop()
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
         self.proc = None
@@ -451,6 +481,7 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
         self.wake: WakeListener | None = None
         self.listening = threading.Event()
         self._warned = False
+        self.wake_error = ""
 
     def apply_settings(self, restart: bool = False) -> None:
         if restart and self.wake is not None:
@@ -458,6 +489,7 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
             self.wake = None
             self._warned = False
         if self.settings.voice_on and self.wake is None:
+            self.wake_error = ""
             self.wake = WakeListener(self.settings.wake_phrases, self._heard, self._wake_error,
                                      lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\"."))
             try:
@@ -475,6 +507,7 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
         self.speaker.stop()
 
     def _wake_error(self, msg: str) -> None:
+        self.wake_error = msg  # Diagnose shows it (0.7.2)
         if not self._warned:
             self._warned = True
             self.log("error", f"Wake word nahi chal raha ({msg}). Tab tak Alt+Space dabake type karo.")

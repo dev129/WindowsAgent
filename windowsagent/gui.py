@@ -21,6 +21,7 @@ import wx
 from . import APP_NAME, VERSION
 from . import autostart as AS, glass as GL, history as HI, sysaccess as SA, webui as WU
 from . import gate as G
+from . import diagnose as D
 from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
 from .agent import AgentLoop
@@ -815,6 +816,9 @@ class AgentApp(wx.App):
     def OnInit(self):
         from .uia import WindowsDevice  # Windows only
         self.settings = Settings()
+        if self.settings.safe_drawing:  # 0.7.2: the window drew black on his GPU: draw without it
+            os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu --disable-gpu-compositing")
+        self.revived = 0  # times the type bar's page stopped answering and was made again
         self.shots_dir = os.environ.get("WINDOWSAGENT_SHOTS", "")
         if self.shots_dir:  # CI screenshots: let the screen grab see our windows
             W.exclude_from_capture = lambda h: False
@@ -831,6 +835,10 @@ class AgentApp(wx.App):
         self.memory = MemoryStore(folder)
         self.history = HI.HistoryStore(folder)
         self.hist_id = None  # the History item of the running task
+        self.recent = []  # last error / system lines of this run, for the check-up (0.7.2)
+        self.last_task = ""
+        self.last_report = ""
+        self.previous_run = getattr(self, "previous_run", "") or _PREVIOUS_RUN
         self.glow = None
         self.reminder_store = ReminderStore(folder)
         self.skills = SkillLibrary(folder / "skills")
@@ -868,6 +876,7 @@ class AgentApp(wx.App):
                                        busy=lambda: self.loop.running, make_live=self._make_live)
         self.reminder_service = ReminderService(self.reminder_store, lambda item: wx.CallAfter(self._remind, item))
         self.loop.on_finished = lambda summary, ok: wx.CallAfter(self._finished, summary, ok)
+        self.loop.on_error = lambda where, text: D.record_error(app_dir(), where, text)
 
         # windows: the glass WebView UI, or the old wx windows if WebView2 isn't there
         self.web = False
@@ -925,6 +934,9 @@ class AgentApp(wx.App):
             self.frame.Show()
         self._welcome()
         self._after_update()
+        if self.previous_run and self.tray and not self.shots_dir:
+            self.note_recent("error", self.previous_run)
+            self.tray.notify(APP_NAME, "Rovy band ho gaya tha pichli baar. Wajah dekhne ke liye: tray > Diagnose.")
         threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
         if self.shots_dir:
             wx.CallLater(4000, self._take_shots)
@@ -943,6 +955,9 @@ class AgentApp(wx.App):
 
     def _tick(self):
         self.device.note_foreground(W.foreground())
+        if self.web:
+            self._watch_pill()
+            self._speaking_face()
         req = app_dir() / OPEN_REQUEST
         if req.exists():  # Rovy started again from the Start menu while already running
             try:
@@ -951,9 +966,80 @@ class AgentApp(wx.App):
                 pass
             self.show_chat()
 
+    # --- 0.7.2: a type bar that stopped drawing is made again; the blob talks while Rovy speaks
+    def _watch_pill(self):
+        import time as _t
+        p = self.pill
+        try:
+            shown = p.IsShown()
+        except RuntimeError:
+            return
+        now = _t.monotonic()
+        stalled = now - getattr(self, "_last_watch", now) > 2  # our own thread was busy: not the page's fault
+        self._last_watch = now
+        if not shown or not p.ready or stalled or not hasattr(p, "last_pong"):
+            p.last_pong = now
+            return
+        if now - getattr(p, "last_ping", 0) > 3:
+            p.last_ping = now
+            p.post({"type": "ping"})
+        if now - p.last_pong > 10:
+            self.revive_pill()
+
+    def revive_pill(self):
+        from . import gui_web
+        old = self.pill
+        self.revived += 1
+        D.record_error(app_dir(), "Type bar stopped drawing", f"The page in Rovy's bar stopped answering (time {self.revived}); made it again.")
+        self.note_recent("error", "The type bar stopped drawing; Rovy made it again.")
+        new = gui_web.PillFrame(self)
+        for k in ("at_top", "steps", "mode", "wait", "text", "title", "bar", "answer", "error"):
+            setattr(new, k, getattr(old, k))
+        self.pill = new
+        self.device.before_input = new.avoid
+        try:
+            old.Destroy()
+        except RuntimeError:
+            pass
+        if new.bar:
+            new.open_bar()
+        elif new.wait or self.loop.running:
+            new._push()
+        else:
+            self.glow_for(new)
+        if self.revived >= 2 and not self.settings.safe_drawing:
+            self.settings.safe_drawing = True
+            if self.tray:
+                self.tray.notify(APP_NAME, "Rovy ka window theek se draw nahi ho raha tha. Safe drawing on kar diya: "
+                                           "Rovy restart karo (tray > Quit, phir Start menu).")
+
+    def _speaking_face(self):
+        """While Rovy reads a reply aloud the pill shows the blob talking (mouth opens and closes)."""
+        p = self.pill
+        talking = self.speaker.speaking.is_set()
+        if talking and p.mode != "speaking" and not p.wait and not self.loop.running and \
+                not self.voice.listening.is_set():
+            p._spoke = True
+            p.mode = "speaking"
+            p._cancel_hide()
+            p._push()
+        elif not talking and getattr(p, "_spoke", False) and p.mode == "speaking":
+            p._spoke = False
+            p.mode = "done"
+            p._push()
+            p._cancel_hide()
+            if not p.bar:
+                p._hide_call = wx.CallLater(4000, lambda: p.finish() if p and p.idle() and not p.bar else None)
+
     # --- 0.7.0 glass UI: no chat panel, messages go to the bar / pill / Settings / History
+    def note_recent(self, kind: str, text: str):
+        if kind in ("error", "system"):
+            import datetime as _dt
+            self.recent = (self.recent + [f"{_dt.datetime.now():%H:%M:%S} {kind}: {text}"])[-12:]
+
     def on_message(self, kind: str, text: str):
         """Host.add() lands here (web UI only)."""
+        self.note_recent(kind, text)
         if kind == "action":
             self.pill_step(text)
         elif kind == "agent":
@@ -1053,7 +1139,8 @@ class AgentApp(wx.App):
     def glass_on(self) -> bool:
         if self.web and self.shots_dir and os.environ.get("ROVY_FORCE_GLASS") == "1":
             return True  # CI screenshots: the CI desktop reports transparency off
-        return self.web and GL.want_glass(self.settings.ui_style, self.settings.fast_on_battery)
+        return self.web and GL.want_glass(self.settings.ui_style, self.settings.fast_on_battery,
+                                          safe_drawing=self.settings.safe_drawing)
 
     def look(self) -> dict:
         self.dark = UT.palette(self.settings.theme, UT.system_prefers_dark())["dark"]
@@ -1207,6 +1294,20 @@ class AgentApp(wx.App):
                 info["wake"] = self.settings.wake_phrases_text
                 info["voice_on"] = self.settings.voice_on
                 info["history_rows"] = len(self.history_rows())
+                self.open_diagnostics()  # 0.7.2: the check-up runs for real on the runner (no key there)
+                wx.CallLater(15000, step, 7)
+            elif i == 7:
+                screen("6-diagnostics.png")
+                info["diag_report"] = self.last_report[:3000]
+                p = self.pill
+                p.answer, p.error = "Aaj 3 naye mail: Dr. Sharma (project review kal 11 baje), GATE admit card, Amazon order.", False
+                p.mode, p.title, p.text = "speaking", "Rovy · bol raha hoon", ""
+                p._push()
+                wx.CallLater(2500, step, 8)
+            elif i == 8:
+                screen("7-speaking.png")
+                info["pill_size_speaking"] = list(self.pill.GetSize())
+                info["pill_compact"] = self.pill.compact()
                 print("SHOTS_INFO", json.dumps(info))
                 self.quit()
         step()
@@ -1355,11 +1456,18 @@ class AgentApp(wx.App):
         self.frame.hide_wait()
         self.pill.wait_done()
 
+    def stop_text(self, summary: str, ok: bool) -> str:
+        """What the bar and History show when a task ends. 0.7.2: never a bare "Ruk gaya" any more,
+        the reason Rovy stopped is shown (it used to be hidden behind it)."""
+        return WU.end_text(summary, ok, getattr(self.loop, "last_reason", ""))
+
     def _finished(self, summary, ok):
         if summary:
             self.speaker.say(summary)
+        elif not ok:  # 0.7.2: say why it stopped too (first sentence only)
+            self.speaker.say(self.stop_text(summary, ok).split(". ")[0][:160])
         if self.hist_id is not None:
-            self.history.update(self.hist_id, reply=summary or ("Ho gaya" if ok else "Ruk gaya"))
+            self.history.update(self.hist_id, reply=self.stop_text(summary, ok))
             self.hist_id = None
             self._history_changed()
         if self.last_spoken:
@@ -1372,7 +1480,7 @@ class AgentApp(wx.App):
         if self.web:
             self.pill.wait = None
             self.pill.title = APP_NAME
-            self.pill.show_answer(summary or ("Ho gaya." if ok else "Ruk gaya."), error=not ok)
+            self.pill.show_answer(self.stop_text(summary, ok), error=not ok)
             return
         self.pill.finish()
         self.show_chat()
@@ -1399,6 +1507,10 @@ class AgentApp(wx.App):
                 self.stop("Stopped by you")
                 return
             self.say_ui("Pichla kaam abhi chal raha hai. Pehle Stop dabao, ya wait karo.")
+            return
+        if D.is_diagnose_ask(text):
+            self.from_hotkey = False
+            self.open_diagnostics()
             return
         action = I.parse(text)
         if action is not None:
@@ -1443,6 +1555,8 @@ class AgentApp(wx.App):
         self._history_changed()
         self.frame.set_running(True)
         self.pill.task(text)
+        self.last_task = text
+        D.mark_task(app_dir(), text)
         self.loop.start(text, from_current_window=self.from_hotkey)
         self.from_hotkey = False
 
@@ -1561,7 +1675,8 @@ class AgentApp(wx.App):
     def settings_extra(self) -> dict:
         return {"autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
                 "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Now {VERSION}",
-                "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows()}
+                "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows(),
+                "diag_report": self.last_report}
 
     def save_settings(self, values: dict):
         old_ontop = self.settings.always_on_top
@@ -1675,8 +1790,108 @@ class AgentApp(wx.App):
             self.history.clear()
             win.refresh_history()
             say("History cleared.")
+        elif aid == "diag_run":
+            self.run_diagnostics(win)
+        elif aid == "diag_copy":
+            if not self.last_report:
+                say("Run the check-up first.")
+            elif self.copy_text(self.last_report):
+                say("Report copied ✓ Paste it in the chat with Claude.")
+            else:
+                say("Couldn't reach the clipboard. Select the report text and press Ctrl+C.")
+        elif aid == "diag_folder":
+            try:
+                os.startfile(str(app_dir()))
+            except OSError as ex:
+                say(f"Couldn't open the folder: {ex}")
         elif aid == "quit":
             self.quit()
+
+    # --- check-up (0.7.2)
+    def open_diagnostics(self):
+        if not self.web:
+            env = self.diag_env()
+
+            def work():
+                try:
+                    text = D.report(env, D.run(env))
+                except Exception:  # noqa: BLE001
+                    text = "The check-up itself failed:\n" + D.mask(traceback.format_exc())[-1500:]
+                self.last_report = text
+                wx.CallAfter(self.log, "system", text)
+            threading.Thread(target=work, name="diagnose", daemon=True).start()
+            return
+        self.open_settings("diagnostics")
+        if self.settings_win:
+            self.run_diagnostics(self.settings_win)
+
+    def diag_env(self) -> "D.Env":
+        st = self.settings
+        key = st.api_key("gemini")
+        model = st.model("gemini")
+        auth = self.gauth
+        cal = "connected" if auth.connected else ("client" if auth.client() else "none")
+
+        def cal_token():
+            try:
+                auth.token()
+                return ""
+            except Exception as ex:  # noqa: BLE001
+                return str(ex) or type(ex).__name__
+        try:
+            from . import perms
+            mic = perms.mic_state()
+        except Exception:  # noqa: BLE001
+            mic = "unknown"
+        webview = ""
+        try:
+            import wx.html2
+            webview = wx.html2.WebView.GetBackendVersionInfo(wx.html2.WebViewBackendEdge).GetVersionString()
+        except Exception:  # noqa: BLE001
+            pass
+        return D.Env(
+            version=VERSION, windows=D.windows_version(), webview=webview, provider=st.provider,
+            key_present=bool(key), model=model,
+            gemini=(lambda: D.gemini_probe(key, model)) if key else None,
+            internet=D.internet_probe, calendar=cal, calendar_token=cal_token if cal == "connected" else None,
+            mcp_file=self.mcp.path.exists(), mcp_started=self.mcp.started,
+            mcp=[(n, bool(s.session), s.error or "", len(s.tools)) for n, s in self.mcp.servers.items()],
+            node=node_version() if self.mcp.servers else "", mic=mic, voice_on=st.voice_on,
+            wake_error=getattr(self.voice, "wake_error", ""), wake_phrases=st.wake_phrases_text,
+            wake_ignored=getattr(getattr(self.voice, "wake", None), "ignored", 0),
+            screen_read=st.screen_read, system_tools=st.system_tools, user_stop=st.user_stop,
+            alt_space=bool(getattr(self, "alt_space", True)), edge_glow=st.edge_glow, folder=app_dir(),
+            last_task=self.last_task, last_reason=getattr(self.loop, "last_reason", "") if self.last_task else "",
+            recent=list(self.recent), previous_run=self.previous_run)
+
+    def run_diagnostics(self, win):
+        env = self.diag_env()
+        win.status("diag_report", "Checking… (about 10 seconds)")
+
+        def work():
+            try:
+                checks = D.run(env)
+                text = D.report(env, checks)
+            except Exception:  # noqa: BLE001 - the check-up itself must not crash Rovy
+                text = "The check-up itself failed:\n" + D.mask(traceback.format_exc())[-1500:]
+            self.last_report = text
+
+            def show():
+                try:
+                    if win:
+                        win.status("diag_report", text)
+                except RuntimeError:
+                    pass
+            wx.CallAfter(show)
+        threading.Thread(target=work, name="diagnose", daemon=True).start()
+
+    def copy_text(self, text: str) -> bool:
+        if not wx.TheClipboard.Open():
+            return False
+        try:
+            return wx.TheClipboard.SetData(wx.TextDataObject(text))
+        finally:
+            wx.TheClipboard.Close()
 
     def start_mcp(self, done=lambda: None):
         def work():
@@ -1745,6 +1960,7 @@ class AgentApp(wx.App):
         self.frame.SetWindowStyle(st)
 
     def quit(self):
+        D.mark_clean_exit(app_dir())
         self.stop("App closed")
         for t in ("fg_timer", "look_timer", "update_timer"):
             if getattr(self, t, None):
@@ -1899,6 +2115,9 @@ def _end_stuck_rovy() -> int:
     return n
 
 
+_PREVIOUS_RUN = ""  # set by main(): "Rovy closed without quitting last time" note
+
+
 def _single_instance() -> bool:
     """True if this process may run Rovy. If Rovy already runs, its main window is brought up and this
     process ends. 0.7.1: after an update (or at start-up) the old process may still be closing, so a
@@ -1929,7 +2148,15 @@ def _single_instance() -> bool:
     for _ in range(10):
         time.sleep(0.4)
         if not req.exists():
-            return False  # the running Rovy answered
+            # the running Rovy answered. 0.7.2: but an old Rovy that is restarting for an update also
+            # answers and then quits; if the lock comes free within a few seconds, this process is the
+            # new Rovy (before this fix an update from 0.7.0 could leave no Rovy running)
+            for _ in range(20):
+                time.sleep(0.4)
+                _MUTEX = _take_mutex()
+                if _MUTEX:
+                    return True
+            return False
     _end_stuck_rovy()  # nobody answered in 4 s: an old or stuck Rovy holds the lock
     for _ in range(30):
         time.sleep(0.5)
@@ -1950,11 +2177,17 @@ def main():
     W.set_dpi_aware()
     if not _single_instance():
         return
+    global _PREVIOUS_RUN
+    folder = app_dir()
+    D.install_crash_logging(folder, VERSION)
+    if not os.environ.get("WINDOWSAGENT_SHOTS"):
+        _PREVIOUS_RUN = D.mark_running(folder, VERSION)
     try:
         app = AgentApp(False)
         app.MainLoop()
     except Exception:
         (app_dir() / "crash.log").write_text(traceback.format_exc(), "utf-8")
+        D.record_error(app_dir(), "Rovy stopped with an error", traceback.format_exc())
         raise
     # Quit means gone: no thread left behind may keep the process (and the single-instance lock) alive
     if not os.environ.get("WINDOWSAGENT_SHOTS"):

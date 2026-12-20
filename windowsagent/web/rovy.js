@@ -145,6 +145,7 @@ function setPill(p) {
   const wasBar = BAR;
   BAR = !!p.bar;
   b.classList.toggle("bar", BAR);
+  b.classList.toggle("compact", !!p.compact);
   $("porb").classList.toggle("live", p.mode === "listening" || p.mode === "speaking");
   buddyMood(PB, MOODS[p.mode] || "idle");
   $("ptitle").textContent = p.title || "Rovy";
@@ -268,6 +269,8 @@ function renderForm() {
       c = history(f.value || []); stack = true;
     } else if (f.kind === "info") {
       c = document.createElement("div"); c.className = "info"; c.textContent = f.value; stack = true;
+    } else if (f.kind === "report") {
+      c = document.createElement("pre"); c.className = "report"; c.id = "st-" + f.key; c.textContent = f.value || ""; stack = true;
     } else if (f.kind === "status") {
       c = document.createElement("div"); c.className = "status"; c.id = "st-" + f.key; c.textContent = f.value || "";
     } else if (f.kind === "buttons") {
@@ -287,7 +290,7 @@ function setSettings(s) {
   WELCOME = null; document.body.classList.remove("welcome"); $("foot").style.display = "";
   $("nav").querySelectorAll(".wsteps").forEach((b) => b.remove());
   SECTIONS = s.sections; FIELDS = s.fields; VALUES = {};
-  for (const f of FIELDS) if (f.value !== null && f.value !== undefined && !["info", "status", "buttons", "history"].includes(f.kind)) VALUES[f.key] = f.value;
+  for (const f of FIELDS) if (f.value !== null && f.value !== undefined && !["info", "status", "buttons", "history", "report"].includes(f.kind)) VALUES[f.key] = f.value;
   if (s.section) SECTION = s.section;
   if (s.no_save) NO_SAVE = s.no_save;
   if (s.header) setHeader(s.header);
@@ -380,8 +383,9 @@ window.rovyRecv = function (m) {
     case "welcome": if (m.header) setHeader(m.header); renderWelcome(m.welcome); break;
     case "history": setHistory(m.rows); break;
     case "section": SECTION = m.section; renderNav(); renderForm(); break;
-    case "status": { const el = $("st-" + m.key); if (el) el.textContent = m.text; break; }
+    case "status": { const el = $("st-" + m.key); if (el) el.textContent = m.text; const f = FIELDS.find((x) => x.key === m.key); if (f) f.value = m.text; break; }
     case "toast": toast(m.text); break;
+    case "ping": send({ a: "pong" }); break;
     case "focus": if (BAR) { $("pin").focus(); } break;
   }
 };

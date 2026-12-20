@@ -217,3 +217,17 @@ On Windows (GitHub's Windows machine, 19 Dec 2026):
   started as Rovy with the same key, settings moved to `%APPDATA%\Rovy`, wake word "hey rovy".
 Not checked yet: the real blur on your screen (GitHub's Windows machine draws blur as plain grey), a real
 Live conversation, speed on your laptop, wake word "hey rovy" with your voice, a second monitor.
+
+## Something wrong? (0.7.2)
+Tray icon > **Diagnose**, or type **kya dikkat hai** in the Alt+Space bar. Rovy checks the Gemini key and model, the
+internet, Google Calendar, MCP tools, the microphone and wake word, and why the last task stopped. Press **Copy report**
+and paste it to whoever helps you; keys and passwords are never in it. Logs are in `%APPDATA%\Rovy`
+(`errors.log`, `crash-native.log`, `crash.log`, `webui-error.log`).
+
+Checking mail needs no MCP server: Rovy opens Gmail in your browser and reads the inbox; if Google asks you to sign in,
+you do that yourself and say "continue".
+
+Rovy waking up on videos? 0.7.2 ignores "hi rovy" while sound plays from the speakers. To switch the wake word off
+completely: tray icon > right-click > **"hi rovy" sunna roko**.
+
+Rovy's window black? Settings > Look > **Safe drawing**, then restart Rovy (tray > Quit, then the Start menu).
