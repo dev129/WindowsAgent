@@ -26,6 +26,7 @@ from . import launcher as LN
 from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
 from .agent import AgentLoop
+from .app09 import App09
 from .gcal import CalendarClient, CalendarError, GoogleAuth, read_client_file
 from .config import DEFAULT_MODELS, EFFORTS, LANGUAGES, NEEDS_KEY, PROVIDERS, Settings, app_dir
 from .interrupt import InterruptWatcher
@@ -813,7 +814,7 @@ class OverlayProxy:
             wx.CallAfter(self.app.overlay.clear)
 
 
-class AgentApp(wx.App):
+class AgentApp(wx.App, App09):
     def OnInit(self):
         from .uia import WindowsDevice  # Windows only
         self.settings = Settings()
@@ -933,7 +934,10 @@ class AgentApp(wx.App):
             self.open_settings("welcome")  # first start (or first start of 0.7.0): ask, don't assume
         elif "--background" not in sys.argv and not self.shots_dir:
             if self.web:
-                self.open_settings("history")
+                if self.settings.home_view:
+                    wx.CallAfter(self.show_chat)  # 0.9: the calm blue Home
+                else:
+                    self.open_settings("history")
             else:
                 self.frame.Show()
                 W.exclude_from_capture(self.frame.GetHandle())
@@ -947,6 +951,9 @@ class AgentApp(wx.App):
         threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
         if self.shots_dir:
             wx.CallLater(4000, self._take_shots)
+        self.init09()
+        self.instant.weather = self.weather_reply  # 0.9: "aaj ka mausam" answers right here
+        self.instant.brief = self.brief_text
         self.voice.apply_settings()
         self.reminder_service.start()
         if self.settings.auto_update and not self.shots_dir:
@@ -965,6 +972,7 @@ class AgentApp(wx.App):
         if self.web:
             self._watch_pill()
             self._speaking_face()
+            self.tick09()
         req = app_dir() / OPEN_REQUEST
         if req.exists():  # Rovy started again from the Start menu while already running
             try:
@@ -1047,6 +1055,8 @@ class AgentApp(wx.App):
     def on_message(self, kind: str, text: str):
         """Host.add() lands here (web UI only)."""
         self.note_recent(kind, text)
+        if kind != "user":
+            self.home_line(kind, text)
         if kind == "action":
             self.pill_step(text)
         elif kind == "agent":
@@ -1349,7 +1359,71 @@ class AgentApp(wx.App):
             elif i == 12:
                 screen("9-flow-light.png")
                 info["calc"] = LN.calc("18*24+150")
-                print("SHOTS_INFO", json.dumps(info))
+                self.pill.close_bar()
+                self.settings.theme = "dark"
+                self.refresh_look()
+                if self.settings_win:
+                    self.settings_win.Destroy()
+                # 0.9: a plain question goes the no-screen way (no keys on the runner: every model says so)
+                self.submit("what is the capital of australia?")
+                info["plain_routed"] = self.asking
+                wx.CallLater(6000, step, 13)
+            elif i == 13:
+                info["plain_reply"] = (self.pill.answer or "")[:160]
+                info["plain_loop_ran"] = self.loop.running
+                self.pill.finish()
+                self.open_home()  # the calm blue Home, as the tray click opens it
+                wx.CallLater(2500, step, 14)
+            elif i == 14:
+                h = self.home_win
+                h.post({"type": "home", "home": {"lines": [
+                    ["user", "mera latest mail check karo"],
+                    ["agent", "3 naye mail: Dr. Sharma (project review kal 11 baje), GATE admit card, Amazon order."],
+                    ["user", "aaj ka mausam"],
+                    ["agent", "Jaipur mein abhi 14°C (saaf aasmaan), mehsoos 13°C. Aaj 24° / 9°."]],
+                    "mode": "listening", "weather": "Jaipur 14°C · saaf aasmaan"}})
+                wx.CallLater(3500, step, 15)
+            elif i == 15:
+                screen("10-home.png")
+                info["home_size"] = list(self.home_win.GetSize())
+                info["home_sys"] = self._sys
+                self.settings.theme = "light"
+                self.refresh_look()
+                self.home_win.apply_theme()
+                wx.CallLater(2000, step, 16)
+            elif i == 16:
+                screen("11-home-light.png")
+                self.settings.theme = "dark"
+                self.refresh_look()
+                self.home_win.Destroy()
+                self.settings.mini_orb = True
+                self.pill.task("downloads mein purani zip files dhundo")
+                self.pill.text = "Downloads folder padh raha hoon…"
+                self.pill.mode = "working"
+                self.pill._push()
+                self._orb("working")
+                wx.CallLater(2500, step, 17)
+            elif i == 17:
+                info["orb_shown"] = bool(self.orb_win and self.orb_win.IsShown())
+                if self.cursor is not None:
+                    sw, sh = wx.GetDisplaySize()
+                    self.cursor.point(sw // 3, sh // 2, "click")
+                wx.CallLater(1200, step, 18)
+            elif i == 18:
+                screen("12-orb-cursor.png")
+                info["cursor_visible"] = bool(self.cursor and self.cursor.visible)
+                self.pill.finish()
+                self.settings.mini_orb = False
+                self._orb("ready")
+                self.open_settings("telegram")
+                wx.CallLater(3000, step, 19)
+            elif i == 19:
+                screen("13-settings-telegram.png")
+                self.settings_win.go("voice")
+                wx.CallLater(1500, step, 20)
+            elif i == 20:
+                screen("14-settings-voiceid.png")
+                print("SHOTS_INFO", json.dumps(info, default=str))
                 self.quit()
         step()
 
@@ -1466,6 +1540,7 @@ class AgentApp(wx.App):
             self.tray.set_tip(s[:60])
 
     def _on_wait(self, kind, message, soft):
+        self.remote_wait_note(kind, message)
         self.frame.show_wait(kind, message, soft)
         self.pill.show_wait(kind, message, soft)
         if self.web:
@@ -1503,6 +1578,7 @@ class AgentApp(wx.App):
         return WU.end_text(summary, ok, getattr(self.loop, "last_reason", ""))
 
     def _finished(self, summary, ok):
+        self.reply_remote(self.stop_text(summary, ok))
         if summary:
             self.speaker.say(summary)
         elif not ok:  # 0.7.2: say why it stopped too (first sentence only)
@@ -1529,6 +1605,8 @@ class AgentApp(wx.App):
     # --- user actions
     def submit(self, text: str, spoken: bool = False):
         self.last_spoken = spoken
+        if self.web:
+            self.home_line("user", ("🎙 " if spoken else "") + text)
         if spoken:
             self.frame.add("system", "🎙 " + text)
         if self.gate.waiting == "ask":
@@ -1543,7 +1621,7 @@ class AgentApp(wx.App):
             if t in ("nahi", "nahin", "no", "deny", "mat karo", "rehne do"):
                 self.answer(G.DENY)
                 return
-        if self.loop.running:
+        if self.loop.running or self.asking:
             if I.normalize(text) in STOP_WORDS:
                 self.stop("Stopped by you")
                 return
@@ -1566,13 +1644,22 @@ class AgentApp(wx.App):
                 wx.CallAfter(self._instant_done, text, reply, from_hotkey)
             threading.Thread(target=work, name="instant", daemon=True).start()
             return
-        self._start_loop(text)
+        self._route(text)
+
+    def _route(self, text: str):
+        """0.9: a plain question (no app, file, mail or system) is answered without the screen,
+        by NVIDIA first if he saved a key (his option B), else Gemini with Google Search."""
+        if self.wants_plain(text):
+            self.start_ask(text)
+        else:
+            self._start_loop(text)
 
     def _instant_done(self, text: str, reply: str | None, from_hotkey: bool):
         if reply is None:  # not something the fast path can do: let the AI loop handle it
             self.from_hotkey = from_hotkey
-            self._start_loop(text)
+            self._route(text)
             return
+        self.reply_remote(reply)
         self.memory.log_request(text)
         self.history.add(text, "voice" if self.last_spoken else "bar", reply)
         self._history_changed()
@@ -1637,12 +1724,16 @@ class AgentApp(wx.App):
 
     def stop(self, reason: str = "Stopped by you"):
         self.voice.stop_live()
+        self.stop_ask()
         if self.loop.running:
             self.loop.stop(reason)
 
     def show_chat(self, from_hotkey: bool = False):
-        if self.web:  # 0.7.0: the main window is Settings (History first)
-            self.open_settings("history")
+        if self.web:  # 0.9: the main window is the calm blue Home (Settings from its ⚙); 0.7.0: Settings
+            if self.settings.home_view:
+                self.open_home()
+            else:
+                self.open_settings("history")
             return
         # Opened with the hotkey from another app: "this"/"here" in the next task means that app.
         self.from_hotkey = from_hotkey and W.root(W.foreground()) != W.root(self.frame.GetHandle())
@@ -1714,7 +1805,8 @@ class AgentApp(wx.App):
         return "Not set up yet (see SETUP.md)."
 
     def settings_extra(self) -> dict:
-        return {"autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
+        return {"tg_status": self.telegram_status(), "vid_status": self.voiceid_status(),
+                "autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
                 "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Now {VERSION}",
                 "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows(),
                 "diag_report": self.last_report}
@@ -1733,6 +1825,13 @@ class AgentApp(wx.App):
                 self.glow.state = "?"  # rebuild with the new setting
                 self.glow_for(self.pill)
         self.voice.apply_settings(restart=True)
+        self.start_telegram()  # 0.9: on/off, new token
+        self._refresh_weather_async(force=True)
+        if self.home_win:
+            try:
+                self.home_win.post({"type": "home", "home": self.home_state()})
+            except RuntimeError:
+                self.home_win = None
         if not self.web:  # the glass Settings window shows its own "Saved ✓"
             self.log("system", "Settings save ho gayi.")
 
@@ -1751,9 +1850,27 @@ class AgentApp(wx.App):
                 ("" if have else f"\n'{want}' isn't downloaded: ollama pull {want}"))
         elif aid == "desktop_shortcut":
             say(make_desktop_shortcut())
+        elif aid == "tg_pair":
+            self.telegram_pair(win)
+        elif aid == "tg_forget":
+            self.settings.telegram_chat = 0
+            win.status("tg_status", self.telegram_status())
+            say("Telegram chat hata diya. Dobara Pair karna padega.")
+        elif aid == "vid_setup":
+            self.voiceid_setup(win)
+        elif aid == "vid_remove":
+            self.voiceid_remove(win)
+        elif aid == "brief_now":
+            self.morning_brief(manual=True)
+            say("Brief aa raha hai…")
+        elif aid == "weather_now":
+            def wwork():
+                line = self.weather_reply()
+                wx.CallAfter(say, line)
+            threading.Thread(target=wwork, name="weather", daemon=True).start()
         elif aid == "clear_keys":
-            self.settings.set_api_key("claude", None)
-            self.settings.set_api_key("gemini", None)
+            for k in ("claude", "gemini", "nvidia", "telegram"):
+                self.settings.set_api_key(k, None)
             say("Saved keys deleted.")
         elif aid == "cal_client":
             with wx.FileDialog(win, "Google OAuth client file", wildcard="JSON (*.json)|*.json",
@@ -2080,9 +2197,11 @@ class AgentApp(wx.App):
     def quit(self):
         D.mark_clean_exit(app_dir())
         self.stop("App closed")
-        for t in ("fg_timer", "look_timer", "update_timer"):
+        for t in ("fg_timer", "look_timer", "update_timer", "brief_timer"):
             if getattr(self, t, None):
                 getattr(self, t).Stop()
+        if getattr(self, "telegram", None) is not None:
+            self.telegram.stop()
         self.reminder_service.stop()
         self.voice.shutdown()
         self.watcher.close()
@@ -2134,6 +2253,8 @@ class AgentApp(wx.App):
                 return
             if self.loop.running or self.voice.listening.is_set():
                 return  # try again at the next check
+            if not manual and self.update_quiet_reason():
+                return  # 0.9: never restart during a test on his calendar or a full-screen app
             v = str(info.get("version"))
             try:
                 if updater.needs_full(info):
@@ -2169,7 +2290,7 @@ class AgentApp(wx.App):
     def _restart(self, v: str):
         self._note_update(v)
         self.frame.add("system", f"Updated to {v}. Restart ho raha hoon…")
-        shown = self.settings_win is not None if self.web else self.frame.IsShown()
+        shown = (self.settings_win is not None or self.home_visible()) if self.web else self.frame.IsShown()
         args = launch_command() + ["--after-update"] + (["--background"] if not shown else [])
         subprocess.Popen(args, creationflags=0x00000008)  # DETACHED_PROCESS
         wx.CallLater(500, self.quit)

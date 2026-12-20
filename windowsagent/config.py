@@ -20,6 +20,9 @@ VOICE_ENGINES = ("live", "classic")
 THEMES = ("auto", "light", "dark")
 
 
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
+NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
 UI_STYLES = ("glass", "solid")
 ACCENTS = {"indigo": ("#5c7cfa", "#4dabf7"), "teal": ("#12b886", "#3bc9db"), "pink": ("#e64980", "#f783ac"),
            "orange": ("#f76707", "#ffa94d"), "gray": ("#868e96", "#adb5bd")}
@@ -226,6 +229,31 @@ class Settings:
     custom_instructions = property(lambda s: str(s._get("custom_instructions", ""))[:2000],
                                    lambda s, v: s._set("custom_instructions", str(v or "").strip()[:2000]))
     effective_effort = property(lambda s: "low" if s.speed == "fast" else s.effort)
+
+    # 0.9: NVIDIA for plain questions (his option B), OpenUltron features, calm blue HUD
+    plain_answers = property(lambda s: bool(s._get("plain_answers", True)), lambda s, v: s._set("plain_answers", bool(v)))
+    nvidia_model = property(lambda s: str(s._get("nvidia_model", NVIDIA_MODEL)).strip() or NVIDIA_MODEL,
+                            lambda s, v: s._set("nvidia_model", str(v).strip() or NVIDIA_MODEL))
+    nvidia_url = property(lambda s: str(s._get("nvidia_url", NVIDIA_URL)).strip() or NVIDIA_URL,
+                          lambda s, v: s._set("nvidia_url", str(v).strip() or NVIDIA_URL))
+    mask_secrets = property(lambda s: bool(s._get("mask_secrets", True)), lambda s, v: s._set("mask_secrets", bool(v)))
+    backup_chain = property(lambda s: bool(s._get("backup_chain", True)), lambda s, v: s._set("backup_chain", bool(v)))
+    backup_model = property(lambda s: str(s._get("backup_model", "gemini-3.8-flash")).strip() or "gemini-3.8-flash",
+                            lambda s, v: s._set("backup_model", str(v).strip() or "gemini-3.8-flash"))
+    ai_cursor = property(lambda s: bool(s._get("ai_cursor", True)), lambda s, v: s._set("ai_cursor", bool(v)))
+    weather_city = property(lambda s: str(s._get("weather_city", "Jaipur")).strip()[:60] or "Jaipur",
+                            lambda s, v: s._set("weather_city", str(v).strip()[:60] or "Jaipur"))
+    brief_time = property(lambda s: str(s._get("brief_time", "")), lambda s, v: s._set("brief_time", str(v)))
+    brief_last = property(lambda s: str(s._get("brief_last", "")), lambda s, v: s._set("brief_last", str(v)))
+    brief_speak = property(lambda s: bool(s._get("brief_speak", True)), lambda s, v: s._set("brief_speak", bool(v)))
+    user_name = property(lambda s: str(s._get("user_name", "")).strip()[:40], lambda s, v: s._set("user_name", str(v).strip()[:40]))
+    telegram_on = property(lambda s: bool(s._get("telegram_on", False)), lambda s, v: s._set("telegram_on", bool(v)))
+    telegram_chat = property(lambda s: int(s._get("telegram_chat", 0) or 0), lambda s, v: s._set("telegram_chat", int(v or 0)))
+    voiceid_on = property(lambda s: bool(s._get("voiceid_on", False)), lambda s, v: s._set("voiceid_on", bool(v)))
+    voiceid_strict = property(lambda s: s._get("voiceid_strict", "normal") if s._get("voiceid_strict", "normal") in ("normal", "strict") else "normal",
+                              lambda s, v: s._set("voiceid_strict", v if v in ("normal", "strict") else "normal"))
+    home_view = property(lambda s: bool(s._get("home_view", True)), lambda s, v: s._set("home_view", bool(v)))
+    mini_orb = property(lambda s: bool(s._get("mini_orb", False)), lambda s, v: s._set("mini_orb", bool(v)))
 
     @property
     def wake_phrases(self) -> list[str]:

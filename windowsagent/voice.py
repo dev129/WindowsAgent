@@ -152,23 +152,23 @@ class GeminiVoice:
     def _url(self, model: str) -> str:
         return f"{GEMINI_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
 
-    def stt_body(self, wav: bytes, follow_up: bool = False) -> dict:
+    def stt_body(self, wav: bytes, follow_up: bool = False, mime: str = "audio/wav") -> dict:
         body = {
             "contents": [{"role": "user", "parts": [
                 {"text": STT_PROMPT + (FOLLOW_UP_RULE if follow_up else "")},
-                {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}],
+                {"inlineData": {"mimeType": mime, "data": base64.b64encode(wav).decode("ascii")}}]}],
             "generationConfig": {"temperature": 0, "maxOutputTokens": 256},
         }
         if not self.no_thinking:
             body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
         return body
 
-    def transcribe(self, wav: bytes, follow_up: bool = False) -> str:
+    def transcribe(self, wav: bytes, follow_up: bool = False, mime: str = "audio/wav") -> str:
         key = self.key()
         if not key:
             raise VoiceError("Voice ke liye Settings mein Gemini API key daalo.")
         for _ in range(2):
-            code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav, follow_up))
+            code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav, follow_up, mime))
             if code == 400 and not self.no_thinking and "thinking" in text.lower():
                 self.no_thinking = True
                 continue
@@ -410,13 +410,38 @@ def wake_accept(phrase: str, conf: float, wake_phrases: list[str], media_playing
     return not media_playing
 
 
+def parse_heard(line: str) -> tuple[str, float, str]:
+    """'HEARD hi rovy|0.91|C:\\..\\wake-1.wav' -> ('hi rovy', 0.91, path). Path is '' without Voice ID."""
+    parts = line[6:].split("|") if line.startswith("HEARD ") else [""]
+    phrase = parts[0].strip()
+    try:
+        conf = float(parts[1]) if len(parts) > 1 else 0.0
+    except ValueError:
+        conf = 0.0
+    return phrase, conf, (parts[2].strip() if len(parts) > 2 else "")
+
+
+def voice_gate(phrase: str, wav: str, check: Callable[[str], bool] | None) -> bool:
+    """Pure (tested): with Voice ID on, a wake phrase counts only if `check(wav)` says it is his voice.
+    "... stop" always counts (stopping is always safe), and so does a phrase with no audio saved."""
+    if check is None or not wav or phrase.strip().lower().endswith(" stop"):
+        return True
+    try:
+        return bool(check(wav))
+    except Exception:
+        return True  # a broken check must not lock him out of his own assistant
+
+
 class WakeListener:  # pragma: no cover - Windows
     """Runs wake.ps1 and calls on_heard(phrase) for each recognised phrase (confidence >= min_conf)."""
 
     def __init__(self, phrases: list[str], on_heard: Callable[[str], None], on_error: Callable[[str], None],
-                 on_ready: Callable[[str], None] = lambda c: None, min_conf: float = WAKE_MIN_CONF):
+                 on_ready: Callable[[str], None] = lambda c: None, min_conf: float = WAKE_MIN_CONF,
+                 voice_check: Callable[[str], bool] | None = None, audio_dir: str = ""):
         self.phrases, self.on_heard, self.on_error, self.on_ready = phrases, on_heard, on_error, on_ready
         self.min_conf = min_conf
+        self.voice_check, self.audio_dir = voice_check, audio_dir
+        self.not_his_voice = 0  # wake words dropped by Voice ID; Diagnose shows it
         self.proc: subprocess.Popen | None = None
         from .audiometer import OutputMeter
         self.meter = OutputMeter()
@@ -429,7 +454,8 @@ class WakeListener:  # pragma: no cover - Windows
         self.proc = subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
              str(WAKE_SCRIPT), "-Phrases", "|".join(clean), "-Extra", "stop",
-             "-Decoys", "|".join(d for d in DECOYS if d not in clean)],
+             "-Decoys", "|".join(d for d in DECOYS if d not in clean)]
+            + (["-SaveAudio", self.audio_dir] if self.voice_check is not None and self.audio_dir else []),
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
             text=True, encoding="utf-8", errors="replace", creationflags=flags)
         self.meter.start()
@@ -446,15 +472,13 @@ class WakeListener:  # pragma: no cover - Windows
             elif line.startswith("ERROR"):
                 self.on_error(line[5:].strip())
             elif line.startswith("HEARD "):
-                phrase, _, conf = line[6:].rpartition("|")
-                try:
-                    c = float(conf)
-                except ValueError:
-                    c = 0.0
-                if wake_accept(phrase, c, self.phrases, self.meter.playing(), self.min_conf):
-                    self.on_heard(phrase.strip().lower())
-                else:
+                phrase, c, wav = parse_heard(line)
+                if not wake_accept(phrase, c, self.phrases, self.meter.playing(), self.min_conf):
                     self.ignored += 1
+                elif not voice_gate(phrase, wav, self.voice_check):
+                    self.not_his_voice += 1
+                else:
+                    self.on_heard(phrase.strip().lower())
         if p.poll() not in (None, 0):
             self.on_error("wake listener band ho gaya")
 
@@ -478,6 +502,8 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
         self.timings_left = 3
         self.on_text, self.on_stop, self.status, self.log, self.busy = on_text, on_stop, status, log, busy
         self.recorder = Recorder()
+        self.voice_check: Callable[[], Callable[[str], bool] | None] | None = None  # 0.9 Voice ID (set by gui)
+        self.audio_dir = ""
         self.wake: WakeListener | None = None
         self.listening = threading.Event()
         self._warned = False
@@ -490,8 +516,10 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
             self._warned = False
         if self.settings.voice_on and self.wake is None:
             self.wake_error = ""
+            check = self.voice_check() if self.voice_check is not None else None
             self.wake = WakeListener(self.settings.wake_phrases, self._heard, self._wake_error,
-                                     lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\"."))
+                                     lambda c: self.log("system", f"Voice on: bolo \"{self.settings.wake_phrases[0]}\"."),
+                                     voice_check=check, audio_dir=self.audio_dir)
             try:
                 self.wake.start()
             except OSError as e:

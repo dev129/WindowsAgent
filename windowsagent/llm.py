@@ -562,3 +562,156 @@ class OllamaClient(LlmClient):
 def _cut(s: str, n: int) -> str:
     s = s or ""
     return s if len(s) <= n else s[:n] + f"\n…(cut, {len(s) - n} more characters)"
+
+
+# ------------------------------------------------------------ OpenAI-compatible (NVIDIA, 0.9)
+
+NVIDIA_BASE = "https://integrate.api.nvidia.com/v1"
+NVIDIA_DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+
+class OpenAICompatClient(LlmClient):
+    """Chat Completions (OpenAI shape) behind the Claude-shaped interface. Used for NVIDIA's
+    build.nvidia.com endpoints. 0.9 sends it plain questions and web searches only (his option B):
+    no screens, no images, no desktop tools."""
+
+    MAX_ATTEMPTS = 3
+
+    def __init__(self, name: str, base_url: Callable[[], str], api_key: Callable[[], str | None],
+                 model: Callable[[], str], post: Callable | None = None, timeout: float = 120.0):
+        self.name = name
+        self._base, self._key, self._model = base_url, api_key, model
+        self._post = post or self._http_post
+        self._timeout = timeout
+        self._cancelled = False
+        self._ids = 0
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def create_message(self, body: dict) -> dict:
+        key = self._key()
+        if not key:
+            raise ApiError(0, "no_api_key", f"Add your {self.name} API key in Settings first.")
+        self._cancelled = False
+        req = self.to_openai(body, self._model())
+        attempt = 0
+        while True:
+            if self._cancelled:
+                raise Cancelled()
+            attempt += 1
+            code, text, retry_after = self._post(key, req)
+            if self._cancelled:
+                raise Cancelled()
+            if 200 <= code < 300:
+                return self.from_openai(json.loads(text))
+            try:
+                err = json.loads(text)
+                msg = (err.get("error") or {}).get("message") if isinstance(err.get("error"), dict) else \
+                    (err.get("detail") or err.get("error") or err.get("message"))
+            except (ValueError, AttributeError):
+                msg = None
+            msg = str(msg or text[:300])
+            if (code == 429 or code >= 500) and attempt < self.MAX_ATTEMPTS:
+                time.sleep(min(20.0, max(1.0, _to_float(retry_after) or 2.0 * attempt)))
+                continue
+            raise ApiError(code, f"http_{code}", f"{self.name}: {msg}")
+
+    def _http_post(self, key: str, req: dict):
+        url = (self._base() or NVIDIA_BASE).rstrip("/") + "/chat/completions"
+        data = json.dumps(req).encode("utf-8")
+        r = urllib.request.Request(url, data=data, method="POST", headers={
+            "content-type": "application/json", "accept": "application/json", "authorization": f"Bearer {key}"})
+        try:
+            with urllib.request.urlopen(r, timeout=self._timeout) as resp:
+                return resp.status, resp.read().decode("utf-8"), resp.headers.get("retry-after")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode("utf-8", "replace"), e.headers.get("retry-after")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise ApiError(0, "connection_error", f"Could not reach {self.name}: {e}") from e
+
+    # ---- Claude shape -> OpenAI ----
+
+    def to_openai(self, body: dict, model: str) -> dict:
+        sys_ = body.get("system")
+        if isinstance(sys_, list):
+            sys_ = "\n".join(b.get("text", "") for b in sys_)
+        msgs: list[dict] = [{"role": "system", "content": sys_ or ""}] if sys_ else []
+        for m in body.get("messages", []):
+            c = m.get("content")
+            if isinstance(c, str):
+                msgs.append({"role": m["role"], "content": c})
+                continue
+            if m.get("role") == "assistant":
+                text, calls = [], []
+                for b in c or []:
+                    if b.get("type") == "text":
+                        text.append(b.get("text", ""))
+                    elif b.get("type") == "tool_use":
+                        calls.append({"id": b["id"], "type": "function", "function": {
+                            "name": b["name"], "arguments": json.dumps(b.get("input") or {})}})
+                out = {"role": "assistant", "content": "\n".join(text) or None}
+                if calls:
+                    out["tool_calls"] = calls
+                msgs.append(out)
+                continue
+            texts = []
+            for b in c or []:
+                t = b.get("type")
+                if t == "text":
+                    texts.append(b.get("text", ""))
+                elif t == "tool_result":
+                    rc = b.get("content")
+                    if isinstance(rc, list):
+                        rc = "\n".join(x.get("text", "") for x in rc if x.get("type") == "text")
+                    msgs.append({"role": "tool", "tool_call_id": b.get("tool_use_id", ""),
+                                 "content": ("ERROR: " if b.get("is_error") else "") + str(rc or "")})
+            if texts:
+                msgs.append({"role": "user", "content": "\n".join(texts)})
+        req = {"model": model, "messages": msgs, "max_tokens": int(body.get("max_tokens") or 2048),
+               "temperature": 0.3, "stream": False}
+        tools = [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                                   "parameters": _clean_schema(dict(t.get("input_schema") or
+                                                                                    {"type": "object", "properties": {}}))}}
+                 for t in body.get("tools") or []]
+        if tools:
+            req["tools"] = tools
+            req["tool_choice"] = "auto"
+        return req
+
+    # ---- OpenAI -> Claude shape ----
+
+    def from_openai(self, r: dict) -> dict:
+        ch = (r.get("choices") or [{}])[0] or {}
+        msg = ch.get("message") or {}
+        content = []
+        text = msg.get("content")
+        if isinstance(text, list):
+            text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
+        text = _strip_think(text or "")
+        if text:
+            content.append({"type": "text", "text": text})
+        for c in msg.get("tool_calls") or []:
+            f = c.get("function") or {}
+            args = f.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args or "{}")
+                except ValueError:
+                    args = {}
+            self._ids += 1
+            content.append({"type": "tool_use", "id": c.get("id") or f"ncall_{self._ids}",
+                            "name": f.get("name", ""), "input": args if isinstance(args, dict) else {}})
+        uses = any(b["type"] == "tool_use" for b in content)
+        fin = ch.get("finish_reason")
+        stop = "tool_use" if uses else ("max_tokens" if fin == "length" else "end_turn")
+        u = r.get("usage") or {}
+        return {"content": content, "stop_reason": stop,
+                "usage": {"input_tokens": int(u.get("prompt_tokens") or 0),
+                          "output_tokens": int(u.get("completion_tokens") or 0)}}
+
+
+def _strip_think(t: str) -> str:
+    """Reasoning models may put their thinking in <think>…</think> before the answer."""
+    import re as _re
+    return _re.sub(r"(?s)<think>.*?</think>", "", t).strip()

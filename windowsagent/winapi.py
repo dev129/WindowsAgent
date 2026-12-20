@@ -449,6 +449,29 @@ def work_area(hwnd: int) -> tuple[int, int, int, int]:
     return virtual_screen()
 
 
+def monitor_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+    """The whole monitor (taskbar included) the window is on."""
+    mon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if mon and user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        r = mi.rcMonitor
+        return r.left, r.top, r.right, r.bottom
+    return None
+
+
+def fullscreen_foreground() -> bool:
+    """0.9: an app (an exam page, a video, a game) covers the whole monitor, taskbar included."""
+    try:
+        h = foreground()
+        if not h or is_own(h) or class_name(h) in ("Progman", "WorkerW", "Shell_TrayWnd"):
+            return False
+        m = monitor_rect(h)
+        return bool(m) and outer_rect(h) == m
+    except Exception:
+        return False
+
+
 def outer_rect(hwnd: int) -> tuple[int, int, int, int]:
     r = wintypes.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(r))

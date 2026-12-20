@@ -24,19 +24,20 @@ function setLook(l) {
 // speaking (mouth moves), waiting (tilts, amber cheeks). Without anime.js it just sits there, smiling.
 const A = window.anime || null;
 let BUDDY_N = 0;
-function makeBuddy(el) {
+function makeBuddy(el, blue) {
   if (!el) return null;
   const id = "bg-b" + (BUDDY_N++);
+  const [g1, g2] = blue ? ["#74c0fc", "#4c6ef5"] : ["#748ffc", "#9775fa"];  // 0.9 HUD: calm blue
   el.innerHTML = `<svg viewBox="0 0 100 100" class="bsvg" aria-hidden="true">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#748ffc"/><stop offset="1" stop-color="#9775fa"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${g1}"/><stop offset="1" stop-color="${g2}"/></linearGradient></defs>
     <g class="bbody"><path d="M50 9 C74 9 92 25 92 49 C92 75 74 93 50 93 C26 93 8 75 8 49 C8 25 26 9 50 9 Z" fill="url(#${id})"/>
       <ellipse cx="37" cy="28" rx="12" ry="6.5" fill="#fff" opacity=".28"/>
-      <circle class="cheek" cx="25" cy="62" r="5" fill="#f783ac" opacity=".75"/><circle class="cheek" cx="75" cy="62" r="5" fill="#f783ac" opacity=".75"/>
+      <circle class="cheek" cx="25" cy="62" r="5" fill="${blue ? "#a5d8ff" : "#f783ac"}" opacity=".75"/><circle class="cheek" cx="75" cy="62" r="5" fill="${blue ? "#a5d8ff" : "#f783ac"}" opacity=".75"/>
       <g class="beyes"><g><circle cx="37" cy="48" r="7" fill="#1b1e2c"/><circle cx="39" cy="45.5" r="2.4" fill="#fff"/></g>
         <g><circle cx="63" cy="48" r="7" fill="#1b1e2c"/><circle cx="65" cy="45.5" r="2.4" fill="#fff"/></g></g>
       <path class="bmouth" d="M40 63 Q50 72 60 63" stroke="#1b1e2c" stroke-width="5" fill="none" stroke-linecap="round"/></g></svg>`;
   return { el, body: el.querySelector(".bbody"), eyes: el.querySelector(".beyes"), mouth: el.querySelector(".bmouth"),
-           cheeks: el.querySelectorAll(".cheek"), mood: "", anims: [], blink: null };
+           cheeks: el.querySelectorAll(".cheek"), mood: "", anims: [], blink: null, cheek: blue ? "#a5d8ff" : "#f783ac" };
 }
 function buddyStop(b) {
   for (const x of b.anims) { try { x.revert ? x.revert() : x.pause(); } catch (e) { /* already gone */ } }
@@ -55,7 +56,7 @@ function buddyMood(b, mood) {
   if (!b || b.mood === mood) return;
   b.mood = mood;
   buddyStop(b);
-  for (const c of b.cheeks) c.setAttribute("fill", mood === "waiting" ? "#ffa94d" : "#f783ac");
+  for (const c of b.cheeks) c.setAttribute("fill", mood === "waiting" ? "#ffa94d" : b.cheek);
   if (!A) return;
   const add = (t, p) => b.anims.push(A.animate(t, p));
   for (const t of [b.body, b.eyes, b.mouth]) { t.style.transformBox = "fill-box"; t.style.transformOrigin = "50% 50%"; }
@@ -425,7 +426,10 @@ window.rovyRecv = function (m) {
     case "toast": toast(m.text); break;
     case "ping": send({ a: "pong" }); break;
     case "rows": setRows(m.q, m.rows); break;
-    case "focus": if (BAR) { $("pin").focus(); } break;
+    case "focus": if (BAR) { $("pin").focus(); } else if (VIEW === "home") { $("hin").focus(); } break;
+    case "home": setHome(m.home); break;
+    case "home_line": homeLine(m.k, m.t); break;
+    case "orb": setOrb(m.orb); break;
   }
 };
 
@@ -434,7 +438,7 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("a[data-href]");
   if (a) { e.preventDefault(); send({ a: "link", href: a.dataset.href }); }
 });
-for (const id of ["drag2", "drag3"]) {
+for (const id of ["drag2", "drag3", "drag4", "odrag"]) {
   $(id).addEventListener("mousedown", (e) => { if (e.button === 0 && !e.target.closest("button,input")) send({ a: "drag" }); });
 }
 document.addEventListener("keydown", (e) => {
@@ -474,5 +478,72 @@ if (VIEW === "settings") {
   $("save").onclick = () => send({ a: "save", values: VALUES });
   $("cancel").onclick = $("sclose").onclick = () => send({ a: "close" });
   $("smin").onclick = () => send({ a: "minimize" });
+}
+// ---------------------------------------------------------------- 0.9 calm blue HUD (Home) + corner orb
+let HB = null, HB2 = null, OB = null;
+function setMood(mode) {
+  const b = document.body;
+  for (const c of [...b.classList]) if (c.startsWith("m-")) b.classList.remove(c);
+  b.classList.add("m-" + (mode || "ready"));
+}
+const STATE_WORD = { ready: "READY", listening: "LISTENING", thinking: "THINKING", working: "WORKING", speaking: "SPEAKING", waiting: "NEEDS YOU", error: "PROBLEM" };
+function homeLine(k, t) {
+  const box = $("hlines");
+  const p = document.createElement("p");
+  if (k === "user") { p.className = "me"; p.innerHTML = "<b>Tum:</b> " + esc(t); }
+  else { p.className = k === "error" ? "err" : (k === "system" || k === "action" ? "sys" : ""); p.innerHTML = linkify(t); }
+  box.appendChild(p);
+  while (box.children.length > 60) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function bar(id, pct, label) { $(id).style.width = Math.max(0, Math.min(100, pct || 0)) + "%"; $(id + "n").textContent = label; }
+function setHome(h) {
+  if (h.lines) { $("hlines").innerHTML = ""; for (const [k, t] of h.lines) homeLine(k, t); }
+  if (h.mode !== undefined) {
+    setMood(h.mode);
+    $("hstate").textContent = h.state || STATE_WORD[h.mode] || "READY";
+    buddyMood(HB, MOODS[h.mode] || "idle"); buddyMood(HB2, MOODS[h.mode] || "idle");
+  }
+  if (h.brand) $("hmode").textContent = h.brand;
+  if (h.weather !== undefined) $("hwx").textContent = h.weather || "";
+  const s = h.sys;
+  if (s) {
+    bar("hcpu", s.cpu, s.cpu == null ? "–" : Math.round(s.cpu) + "%");
+    bar("hram", s.ram_pct, s.ram_text || "–");
+    bar("hdisk", s.disk_pct, s.disk_pct == null ? "–" : Math.round(s.disk_pct) + "%");
+    $("hring").style.setProperty("--p", s.bat == null ? 0 : s.bat);
+    $("hbat").textContent = s.bat == null ? "AC" : Math.round(s.bat) + "%";
+    $("hbattx").innerHTML = s.bat == null ? "mains power" : ("battery<br>" + (s.charging ? "charging" : "on battery"));
+  }
+  if (h.kv) $("hkv").innerHTML = h.kv.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><b title="${esc(v)}">${esc(v)}</b></div>`).join("");
+}
+function homeClock() {
+  const d = new Date();
+  $("hclock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("hdate").textContent = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }).toUpperCase();
+}
+function setOrb(o) {
+  setMood(o.mode);
+  buddyMood(OB, MOODS[o.mode] || "idle");
+  $("ostate").textContent = o.state || STATE_WORD[o.mode] || "ROVY";
+  $("otext").textContent = o.text || "";
+  $("orb").classList.toggle("talk", !!o.text);
+}
+if (VIEW === "home") {
+  HB = makeBuddy($("hcore"), true); buddyBlink(HB); buddyMood(HB, "idle");
+  HB2 = makeBuddy($("hcmdorb"), true);
+  homeClock(); setInterval(homeClock, 10000);
+  $("hset").onclick = () => send({ a: "settings" });
+  $("hmin").onclick = () => send({ a: "minimize" });
+  $("hclose").onclick = () => send({ a: "close" });
+  $("hstop").onclick = () => send({ a: "stop" });
+  $("hin").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && $("hin").value.trim()) { send({ a: "submit", text: $("hin").value.trim() }); $("hin").value = ""; }
+  });
+  document.addEventListener("visibilitychange", () => document.body.classList.toggle("paused", document.hidden));
+}
+if (VIEW === "orb") {
+  OB = makeBuddy($("ocore"), true); buddyBlink(OB); buddyMood(OB, "idle");
+  $("odrag").addEventListener("dblclick", () => send({ a: "open_home" }));
 }
 send({ a: "ready", view: VIEW });

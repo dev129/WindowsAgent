@@ -7,7 +7,7 @@ from windowsagent import config as C
 
 
 def test_name_and_version():
-    assert APP_NAME == "Rovy" and VERSION == "0.8.0"
+    assert APP_NAME == "Rovy" and VERSION == "0.9.0"
 
 
 def test_app_dir_copies_old_folder(tmp_path, monkeypatch):

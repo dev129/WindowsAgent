@@ -8,7 +8,8 @@ from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, PROVIDERS
 
 PROVIDER_LABELS = {"gemini": "Gemini (Google, free tier)", "claude": "Claude (Anthropic, paid)",
                    "ollama": "Ollama (on this laptop, no key)"}
-SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("calendar", "Google Calendar"),
+SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("brief", "Weather & brief"),
+            ("telegram", "Telegram"), ("calendar", "Google Calendar"),
             ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("diagnostics", "Diagnostics"), ("about", "About"))
 # sections where the page shows no Save button (nothing to save there)
 NO_SAVE = ("history", "diagnostics", "about")
@@ -48,6 +49,20 @@ def schema(st, extra: dict) -> list[dict]:
     add("general", "model_ollama", "text", "Ollama model", st.model("ollama"))
     add("general", "ollama_url", "text", "Ollama address", st.ollama_url)
     add("general", "num_ctx", "number", "Ollama context (tokens)", st.num_ctx, min=2048, max=65536)
+    # 0.9: NVIDIA for plain questions only (his option B)
+    add("general", "plain_answers", "bool", "Answer plain questions without reading the screen", st.plain_answers,
+        sub="Questions like \"When is GATE 2027?\" or \"What is RAM?\"; anything with an app, file, mail or this window still uses Gemini on the screen")
+    add("general", "key_nvidia", "password", "NVIDIA API key (build.nvidia.com)", "",
+        hint="saved ✓ (leave empty to keep it)" if st.api_key("nvidia") else "nvapi-…")
+    add("general", "nvidia_model", "text", "NVIDIA model", st.nvidia_model)
+    add("general", "note_nvidia", "info", "", "NVIDIA gets plain questions and web searches only, never your screen, mail, "
+        "files or system tasks. Its free API is a trial: NVIDIA's terms say it may use what you send to improve its "
+        "products, so keep personal things out. Without an NVIDIA key, Gemini (with Google Search) answers them.")
+    add("general", "mask_secrets", "bool", "Hide secrets before anything goes to a cloud model", st.mask_secrets,
+        sub="API keys, OTPs, passwords, card, Aadhaar, PAN and account numbers become [hidden]")
+    add("general", "backup_chain", "bool", "If Gemini hits its limit, carry on with a backup model", st.backup_chain,
+        sub="Desktop tasks: the backup Gemini model, then Ollama if it's installed. Never NVIDIA")
+    add("general", "backup_model", "text", "Backup Gemini model (its own free quota)", st.backup_model)
     add("general", "effort", "choice", "Thinking effort", st.effort, options=opts((e, e) for e in EFFORTS))
     add("general", "max_steps", "number", "Max steps per task", st.max_steps, min=5, max=150)
     add("general", "screenshots", "bool", "Send screenshots too (more accurate, costs more)", st.screenshots)
@@ -71,6 +86,18 @@ def schema(st, extra: dict) -> list[dict]:
     add("voice", "reply_language", "choice", "Reply language", st.reply_language,
         options=opts((("hinglish", "Hinglish"), ("english", "English"), ("hindi", "Hindi"),
                       ("auto", "Auto (same as mine)"))), sub="The language Rovy answers you in")
+    # 0.9 Voice ID
+    add("voice", "voiceid_on", "bool", "Voice ID: wake word works only for my voice", st.voiceid_on,
+        sub="Needs Set up first. \"hi rovy stop\", typing and the bar are never blocked")
+    add("voice", "voiceid_strict", "seg", "Voice ID strictness", st.voiceid_strict,
+        options=opts((("normal", "Normal"), ("strict", "Strict"))))
+    add("voice", "vid_status", "status", "Voice ID", extra.get("vid_status", ""))
+    add("voice", "buttons_vid", "buttons", "", None, buttons=[
+        {"id": "vid_setup", "label": "Set up / record again", "primary": True},
+        {"id": "vid_remove", "label": "Delete my voice print", "danger": True}])
+    add("voice", "note_vid", "info", "", "Set up downloads about 56 MB once (numpy, onnxruntime and the WeSpeaker model, "
+        "CC-BY-4.0), each file checked against a fixed checksum. Then you say three short lines. Your voice print "
+        "stays on this laptop, encrypted with your Windows login; no audio leaves the laptop for this.")
     add("voice", "voice_model", "text", "Speech-to-text model", st.voice_model)
     add("voice", "tts_model", "text", "Voice (TTS) model", st.tts_model)
     add("voice", "tts_voice", "text", "Voice name", st.tts_voice)
@@ -80,6 +107,30 @@ def schema(st, extra: dict) -> list[dict]:
     add("voice", "speed", "seg", "Speed mode", st.speed, options=opts((("default", "Default"), ("fast", "Fast (fewer checks)"))))
     add("voice", "custom_instructions", "textarea", "Custom instructions (always followed)", st.custom_instructions,
         hint="e.g. Always open things in Chrome. Keep replies short.")
+
+    # Weather & morning brief (0.9)
+    add("brief", "user_name", "text", "What Rovy calls you", st.user_name, hint="e.g. Devansh")
+    add("brief", "weather_city", "text", "City for the weather", st.weather_city)
+    add("brief", "brief_time", "text", "Morning brief at (HH:MM, empty = off)", st.brief_time, hint="08:30")
+    add("brief", "brief_speak", "bool", "Read the brief aloud", st.brief_speak)
+    add("brief", "buttons_brief", "buttons", "", None, buttons=[
+        {"id": "weather_now", "label": "Weather now"}, {"id": "brief_now", "label": "Brief now", "primary": True}])
+    add("brief", "note_brief", "info", "", "The brief: date, weather, today's Google Calendar and today's reminders, "
+        "once a day at your time (or when Rovy starts later that morning). Weather comes from Open-Meteo, which "
+        "gets only the city's location; no key. Say \"weather\" or \"good morning Rovy\" any time.")
+
+    # Telegram (0.9)
+    add("telegram", "telegram_on", "bool", "Take tasks from my Telegram bot", st.telegram_on)
+    add("telegram", "key_telegram", "password", "Bot token (from @BotFather)", "",
+        hint="saved ✓ (leave empty to keep it)" if st.api_key("telegram") else "123456789:AA…")
+    add("telegram", "tg_status", "status", "Status", extra.get("tg_status", ""))
+    add("telegram", "buttons_tg", "buttons", "", None, buttons=[
+        {"id": "tg_pair", "label": "Pair my chat", "primary": True}, {"id": "tg_forget", "label": "Forget my chat"}])
+    add("telegram", "note_tg", "info", "", "1. In Telegram, open @BotFather, send /newbot and copy the token.\n"
+        "2. Paste it here, turn this on, Save, then press Pair and send the code to your bot.\n"
+        "Only that one chat is listened to; anyone else gets no answer. Text and voice notes work. Deleting files, "
+        "commands and system changes still need Allow and Windows' prompt on the laptop. Messages pass through "
+        "Telegram's servers.")
 
     # Calendar
     add("calendar", "cal_status", "status", "Status", extra.get("cal_status", ""))
@@ -123,6 +174,10 @@ def schema(st, extra: dict) -> list[dict]:
         sub="A thin line like Google Assistant's; amber means Rovy needs your Allow")
     add("look", "accent", "swatches", "Accent colour", st.accent,
         options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Colour of the orb and buttons")
+    add("look", "home_view", "bool", "Open the calm blue Home from the tray", st.home_view,
+        sub="Transcript, Rovy's orb and your laptop's health in one window; off = Settings opens instead")
+    add("look", "mini_orb", "bool", "Small orb in the corner while Rovy works", st.mini_orb)
+    add("look", "ai_cursor", "bool", "Show a blue ring where Rovy clicks or types", st.ai_cursor)
     add("look", "safe_drawing", "bool", "Safe drawing (use this if Rovy's window turns black)", st.safe_drawing,
         sub="No graphics-card effects, solid look; takes effect when Rovy restarts")
     add("look", "note_look", "info", "", "If Windows' \"Transparency effects\" are off, Rovy stays solid by itself.")
@@ -167,7 +222,7 @@ def apply(st, values: dict) -> dict:
     changed = {"look": False, "voice": True, "autostart": None, "on_top": True}
     if v.get("provider") in PROVIDERS:
         st.provider = v["provider"]
-    for prov in ("gemini", "claude"):
+    for prov in ("gemini", "claude", "nvidia", "telegram"):
         k = str(v.get(f"key_{prov}") or "").strip()
         if k:
             st.set_api_key(prov, k)
@@ -176,7 +231,8 @@ def apply(st, values: dict) -> dict:
             st.set_model(prov, str(v[f"model_{prov}"] or DEFAULT_MODELS[prov]))
     simple = {"ollama_url": str, "effort": str, "extra_hard_sites": None, "wake_phrases": None, "reply_language": str,
               "voice_model": str, "tts_model": str, "tts_voice": str, "voice_engine": str, "live_model": str, "speed": str,
-              "custom_instructions": str}
+              "custom_instructions": str, "nvidia_model": str, "backup_model": str, "weather_city": str,
+              "user_name": str, "voiceid_strict": str}
     attr = {"extra_hard_sites": "extra_hard_sites_text", "wake_phrases": "wake_phrases_text"}
     for key in simple:
         if key in v:
@@ -186,7 +242,8 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
-                "system_tools", "screen_read", "safe_drawing"):
+                "system_tools", "screen_read", "safe_drawing", "plain_answers", "mask_secrets", "backup_chain",
+                "brief_speak", "telegram_on", "voiceid_on", "home_view", "mini_orb", "ai_cursor"):
         if key in v:
             setattr(st, key, bool(v[key]))
     before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
@@ -199,6 +256,9 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, key, bool(v[key]))
     changed["look"] = before != (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
+    if "brief_time" in v:
+        from .weather import valid_time
+        st.brief_time = valid_time(str(v["brief_time"] or ""))
     if "autostart" in v:
         changed["autostart"] = bool(v["autostart"])
     return changed

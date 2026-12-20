@@ -12,6 +12,7 @@ import traceback
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
+from . import backup, secrets_mask
 from . import overlay as overlay_mod
 from . import gate as G
 from . import reminders as R
@@ -111,6 +112,9 @@ class AgentLoop:
         self.own_dirs: tuple[str, ...] = ()  # Rovy's own folders, never deleted
         self.on_admin: Callable[[str, str], None] = lambda what, badge: None  # history: Allowed / Denied / Done
         self.overlay = overlay  # show(shapes) / clear(), already marshalled to the GUI thread
+        self.cursor: Callable[[int, int, str], None] | None = None  # 0.9 AI cursor, marshalled to the GUI thread
+        self.mask_secrets = True  # 0.9: hide keys, OTPs, card numbers... before every cloud call
+        self.masked = 0
         self.now = now
         self.log = log  # log(kind, text) kind in user/agent/action/system/error
         self.status = status
@@ -186,6 +190,9 @@ class AgentLoop:
         try:
             provider = self.settings.provider
             self.client = self.clients[provider]
+            self.__dict__.pop("_chain", None)
+            self.backup_used = ""
+            self.masked = 0
             if provider != "ollama" and not self.settings.api_key(provider):
                 raise Stopped(f"Add your {self.client.name} API key in Settings first.")
             self._status("Starting")
@@ -220,7 +227,7 @@ class AgentLoop:
                         summary, ok = f"{step - 1} steps ke baad aapke kehne pe ruk gaya.", False
                         return
                 self._status(f"Thinking · step {step}/{max_steps}")
-                resp = self.client.create_message(self.request_body(messages))
+                resp = self._create(self.request_body(messages))
                 self._check_stop()
                 self._track(resp.get("usage") or {})
                 content = sanitize_for_replay(resp.get("content") or [])
@@ -304,6 +311,47 @@ class AgentLoop:
             except Exception:
                 pass
 
+    def _create(self, body: dict) -> dict:
+        """One model call, moving down the backup chain (0.9) on a limit, server or network error."""
+        try:
+            return self.client.create_message(body)
+        except ApiError as e:
+            if not backup.should_fall_back(e):
+                raise
+            nxt = self._next_backup()
+            if nxt is None:
+                raise
+            name, client = nxt
+            backup.strip_gemini_parts(body.get("messages") or [])
+            why = "limit poori ho gayi" if e.status == 429 else ("server busy hai" if e.status >= 500 else "net nahi mil raha")
+            self.log("system", f"{self.client.name} ki {why}, ab {name} se kaam aage badha raha hoon.")
+            self.client = client
+            self.backup_used = name
+            return self._create(body)
+
+    def _next_backup(self):
+        if not hasattr(self, "_chain"):
+            st = self.settings
+            on = bool(getattr(st, "backup_chain", True))
+
+            def ollama_ready() -> bool:
+                try:
+                    return any(m.split(":")[0] == st.model("ollama").split(":")[0]
+                               for m in OllamaClient.installed_models(st.ollama_url))
+                except Exception:
+                    return False
+            self._chain = backup.chain(st.provider, st.model("gemini"), getattr(st, "backup_model", backup.BACKUP_GEMINI),
+                                       on and ollama_ready(), on)
+        while self._chain:
+            k = self._chain.pop(0)
+            if k == "gemini-backup":
+                st = self.settings
+                return (f"Gemini ({st.backup_model})", GeminiClient(lambda: st.api_key("gemini"), lambda: st.backup_model,
+                                                                     lambda: st.effective_effort))
+            if k == "ollama" and "ollama" in self.clients:
+                return ("Ollama (is laptop pe)", self.clients["ollama"])
+        return None
+
     def request_body(self, messages: list[dict]) -> dict:
         body = {
             "model": self.settings.model(self.settings.provider),
@@ -317,6 +365,8 @@ class AgentLoop:
         }
         if body["model"] in FALLBACK_MODELS:
             body["fallbacks"] = "default"  # server-side fallback if a safety classifier declines
+        if self.mask_secrets and getattr(self.client, "name", "") != "Ollama" and getattr(self.settings, "mask_secrets", True):
+            self.masked += secrets_mask.mask_body(body)
         return body
 
     def system_blocks(self) -> list[dict]:
@@ -483,6 +533,7 @@ class AgentLoop:
             button = "right" if inp.get("button") == "right" else "left"
             double = bool(inp.get("double"))
             self._act(f"{'Double-click' if double else 'Click'} [{el.id}] {el.ctype} {safety.mask_secrets(el.label)[:60]}")
+            self._point(el.rect, "click")
             ok = dev.click(el, button, double)
             return after(f"Done: click [{el.id}]." if ok else f"The click on [{el.id}] may have failed.", 0.3)
 
@@ -504,6 +555,7 @@ class AgentLoop:
             x, y = screen.to_screen(vx, vy)
             button = "right" if inp.get("button") == "right" else "left"
             self._act(f"Click at ({vx},{vy})")
+            self._point((x, y, x, y), "click")
             ok = dev.click_xy(x, y, button, bool(inp.get("double")))
             return after(f"Clicked ({vx},{vy})." if ok else f"Click at ({vx},{vy}) failed.", 0.3)
 
@@ -527,6 +579,7 @@ class AgentLoop:
                 if not approve(f'Send "{text[:200]}" in {app_label}?'):
                     return denied
             self._act(f"Type into [{el.id}]: {safety.mask_secrets(text)[:80]}")
+            self._point(el.rect, "type")
             if not dev.type_text(el if eid else None, text, enter):
                 return after(f"Could not type into [{el.id}]. Try clicking it first.", 0.2)
             return after(f"Typed into [{el.id}]." + (" Pressed Enter." if enter else ""), 0.5)
@@ -839,6 +892,16 @@ class AgentLoop:
         return Result(f"Unknown tool {name}.", is_error=True)
 
     # ------------------------------------------------------------------ helpers
+
+    def _point(self, rect, kind: str) -> None:
+        if self.cursor is None or not getattr(self.settings, "ai_cursor", True):
+            return
+        l, t, r, b = rect
+        if r - l <= 0 and (l, t) == (0, 0):
+            return
+        from .cursor import center, show_and_wait
+        x, y = center(rect)
+        show_and_wait(self.cursor, x, y, kind, sleep=self.sleep)
 
     def _act(self, what: str) -> None:
         self.log("action", what)

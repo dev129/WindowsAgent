@@ -16,7 +16,7 @@ APPS = [L.Item("app:visual studio code", "app", "Visual Studio Code"), L.Item("a
 
 
 def test_version():
-    assert VERSION == "0.8.0"
+    assert VERSION.startswith("0.")
 
 
 def test_fuzzy_kinds():

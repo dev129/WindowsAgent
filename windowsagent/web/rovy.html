@@ -34,6 +34,36 @@
     <div class="foot" id="foot"><button class="btn" id="cancel">Close</button><button class="btn primary" id="save">Save</button></div>
   </div>
 </div>
+<!-- 0.9 calm blue HUD: the main window's Home (tray click). OpenUltron layout, Rovy's blob in the middle -->
+<div id="home" class="view hud">
+  <div class="htop" id="drag4">
+    <div class="brand2"><b>R O V Y</b><small id="hmode">CALM MODE · ONLINE</small></div>
+    <div class="hright"><div class="clock2"><b id="hclock"></b><small id="hdate"></small></div>
+      <button class="hic" id="hset" title="Settings">⚙</button><button class="hic" id="hmin" title="Minimise">–</button><button class="hic" id="hclose" title="Close (Rovy stays in the tray)">✕</button></div>
+  </div>
+  <div class="hgrid">
+    <div class="pnl" id="htrans"><h4>TRANSCRIPT</h4><div id="hlines"></div></div>
+    <div class="hmid">
+      <div class="horb" id="horb"><div class="glow"></div><div class="r r1"></div><div class="r r2"></div><div class="r r3"></div><div class="r r4"></div><div class="core" id="hcore"></div></div>
+      <div class="state" id="hstate">READY</div>
+      <div class="hwx" id="hwx"></div>
+    </div>
+    <div class="pnl" id="hsys"><h4>SYSTEM</h4>
+      <div class="ringrow"><div class="ring" id="hring"><div id="hbat">–</div></div><div class="ringtx" id="hbattx"></div></div>
+      <div class="bar2"><span>CPU</span><div class="t"><i id="hcpu"></i></div><span id="hcpun">–</span></div>
+      <div class="bar2"><span>RAM</span><div class="t"><i id="hram"></i></div><span id="hramn">–</span></div>
+      <div class="bar2"><span>DISK</span><div class="t"><i id="hdisk"></i></div><span id="hdiskn">–</span></div>
+      <div id="hkv"></div>
+    </div>
+  </div>
+  <div class="cmd2"><div class="core mini" id="hcmdorb"></div><input id="hin" placeholder='Type karo ya bolo "hi rovy"…' autocomplete="off" spellcheck="false"><button class="btn stop" id="hstop">■ Stop</button><span class="chip2">Enter</span></div>
+</div>
+
+<!-- 0.9 small corner orb (Settings > Look) -->
+<div id="orb" class="view">
+  <div class="o" id="odrag"><div class="r" style="inset:0"></div><div class="r" style="inset:9px;border-style:dashed"></div><div class="core" id="ocore"></div></div>
+  <div class="bub" id="obub"><small id="ostate">ROVY</small><span id="otext"></span></div>
+</div>
 <div id="toast"></div>
 <script src="vendor/anime.umd.min.js"></script>
 <script src="rovy.js"></script>

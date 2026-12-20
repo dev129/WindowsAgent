@@ -226,6 +226,18 @@ def _google(m):
     return InstantAction("search", {"site": "google", "q": q}) if 0 < len(q) <= 80 else None
 
 
+@rule(r"(?:aaj ka |abhi ka |kal ka )?(?:mausam|weather|temperature|temp)(?: kaisa hai| kya hai| batao| bata| btao| today| now| outside)*|"
+      r"(?:how is|what is|whats|what's) the weather(?: today| now| outside)?|bahar kitni (?:thand|garmi) hai")
+def _weather(m):
+    return InstantAction("weather", {})
+
+
+@rule(r"(?:good morning(?: rovy)?|(?:aaj ka |morning |mera )?brief(?: do| batao| sunao| dikhao)?|aaj ka plan(?: batao| kya hai)?|"
+      r"aaj kya hai|daily brief|morning brief(?: do| sunao)?)")
+def _brief(m):
+    return InstantAction("brief", {})
+
+
 @rule(r"(?:youtube|yt) (?:pe|par|mein|me) (.+?) (?:search karo|dhundo|dhoondo|search)|search (.+?) on youtube")
 def _yt(m):
     q = (m.group(1) or m.group(2)).strip()
@@ -452,11 +464,17 @@ class InstantRunner:
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic):
         self.sys, self.arranger, self.memory, self.reminders, self.now = system, arranger, memory, reminder_store, now
         self.calendar, self.confirm = calendar, confirm
+        self.weather: Callable[[], str] | None = None  # 0.9 (set by the app)
+        self.brief: Callable[[], str] | None = None
         self.sleep, self.clock = sleep, clock
         self.last_scroll = ""
 
     def run(self, a: InstantAction) -> str | None:
         k, g = a.kind, a.args
+        if k == "weather":
+            return self.weather() if self.weather else None
+        if k == "brief":
+            return self.brief() if self.brief else None
         if k == "volume_up":
             self.sys.media_key("volumeup", 5)
             return "Volume badha diya."

@@ -509,11 +509,75 @@ class SettingsFrame(WebFrame):
             super().on_action(m)
 
 
+class HomeFrame(WebFrame):
+    """0.9: the calm blue HUD, the main window's Home (tray click). Transcript left, Rovy's orb in the
+    middle, system panel right, a command bar below. Settings opens from the ⚙ button."""
+    RADIUS = 18
+
+    def __init__(self, app):
+        tmp = wx.Frame(None)
+        sw, sh = wx.GetDisplaySize()
+        w, h = min(tmp.FromDIP(1080), int(sw * 0.9)), min(tmp.FromDIP(680), int(sh * 0.86))
+        tmp.Destroy()
+        super().__init__(app, "home", (w, h), APP_NAME, 0, taskbar=True)
+        self.SetMinSize((min(w, 760), min(h, 520)))
+        self.CentreOnScreen()
+        self.Bind(wx.EVT_CLOSE, lambda e: self.Destroy())
+
+    def on_ready(self):
+        super().on_ready()
+        self.post({"type": "home", "home": self.app.home_state(full=True)})
+        self.post({"type": "focus"})
+
+    def on_action(self, m):
+        a = m.get("a")
+        if a == "submit":
+            text = str(m.get("text") or "").strip()
+            if text:
+                self.app.submit(text)
+        elif a == "settings":
+            self.app.open_settings("general")
+        elif a == "minimize":
+            self.Iconize(True)
+        elif a in ("close", "hide"):
+            self.Destroy()
+        else:
+            super().on_action(m)
+
+
+class OrbFrame(WebFrame):
+    """0.9: the small corner orb (Settings > Look). Shows while Rovy listens, works or talks."""
+    RADIUS = 26
+
+    def __init__(self, app):
+        tmp = wx.Frame(None)
+        w, h = tmp.FromDIP(300), tmp.FromDIP(96)
+        tmp.Destroy()
+        super().__init__(app, "orb", (w, h), APP_NAME + " orb", wx.STAY_ON_TOP)
+        x, y, aw, ah = wx.Display(0).GetClientArea()
+        self.SetPosition((x + aw - w - 16, y + ah - h - 16))
+        self.Bind(wx.EVT_CLOSE, lambda e: self.Hide())
+        self.last = None
+
+    def on_action(self, m):
+        if m.get("a") == "open_home":
+            self.app.show_chat()
+        else:
+            super().on_action(m)
+
+    def set(self, mode: str, text: str):
+        st = (mode, text)
+        if st != self.last:
+            self.last = st
+            self.post({"type": "orb", "orb": {"mode": mode, "text": text[:160]}})
+
+
 class Tray(wx.adv.TaskBarIcon):
     """Rovy keeps running here when the windows are closed. Quit is the only way to stop it."""
     def __init__(self, app):
         super().__init__()
-        self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "diagnose", "update", "autostart", "quit")}
+        self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "diagnose", "update", "autostart", "quit",
+                                                "settings", "brief")}
         self.app = app
         self.update_note = ""
         self.icon = wx.Icon(str(ICON), wx.BITMAP_TYPE_ICO) if ICON.exists() else wx.Icon()
@@ -525,6 +589,8 @@ class Tray(wx.adv.TaskBarIcon):
         self.Bind(wx.EVT_MENU, lambda e: app.open_bar(), id=i["bar"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_wake(), id=i["wake"])
         self.Bind(wx.EVT_MENU, lambda e: app.open_settings("history"), id=i["history"])
+        self.Bind(wx.EVT_MENU, lambda e: app.open_settings("general"), id=i["settings"])
+        self.Bind(wx.EVT_MENU, lambda e: app.morning_brief(manual=True), id=i["brief"])
         self.Bind(wx.EVT_MENU, lambda e: app.open_diagnostics(), id=i["diagnose"])
         self.Bind(wx.EVT_MENU, lambda e: app.check_updates(manual=True), id=i["update"])
         self.Bind(wx.EVT_MENU, lambda e: app.toggle_autostart(), id=i["autostart"])
@@ -537,8 +603,10 @@ class Tray(wx.adv.TaskBarIcon):
         from . import autostart
         i, st = self.IDS, self.app.settings
         m = wx.Menu()
-        m.Append(i["open"], f"{APP_NAME} kholo (Settings)")
+        m.Append(i["open"], f"{APP_NAME} kholo")
         m.Append(i["bar"], "Type karo\tAlt+Space")
+        m.Append(i["settings"], "Settings")
+        m.Append(i["brief"], "Aaj ka brief (mausam + calendar)")
         m.Append(i["wake"], "\"hi rovy\" sunna roko" if st.voice_on else "\"hi rovy\" sunna chalu karo")
         m.Append(i["history"], "History")
         m.Append(i["diagnose"], "Diagnose (kya dikkat hai?)")

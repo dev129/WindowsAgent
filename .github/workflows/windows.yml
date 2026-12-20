@@ -20,8 +20,14 @@ jobs:
       - name: Speaker meter (wake word ignores videos)
         timeout-minutes: 1
         run: python tests/meter_check.py
+      - name: Real services for 0.9 (weather, search, NVIDIA, Telegram; no keys)
+        timeout-minutes: 3
+        run: python tests/net_check.py
+      - name: Voice ID (download extras, Windows voices, wake.ps1 audio)
+        timeout-minutes: 8
+        run: python tests/voiceid_check.py
       - name: UI screenshots + Start menu shortcut
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           python tests/ui_shots.py shots glass
           python tests/ui_shots.py shots solid
