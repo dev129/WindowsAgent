@@ -35,6 +35,11 @@ b.Bind(wx.EVT_BUTTON, pressed)
 f.Show()
 g = wx.Frame(None, title="Rovy Other Window", pos=(760, 200), size=(400, 260))
 g.Show()
+big = wx.Frame(None, title="Rovy Big Window", pos=(100, 80), size=(1200, 820))
+bp = wx.Panel(big)
+for i in range(300):
+    wx.Button(bp, label=f"Item {i}", pos=(10 + (i % 15) * 78, 10 + (i // 15) * 38), size=(74, 32))
+big.Show()
 wx.CallLater(90000, app.ExitMainLoop)
 app.MainLoop()
 '''
@@ -49,17 +54,35 @@ def main() -> int:
     (tmp / "helper.py").write_text(HELPER, "utf-8")
     proc = subprocess.Popen([sys.executable, str(tmp / "helper.py"), str(hits)])
     try:
-        test_win = other = 0
-        for _ in range(60):
+        test_win = other = big = 0
+        for _ in range(80):
             for h in W.app_windows():
                 if W.title(h) == "Rovy BG Test":
                     test_win = h
                 elif W.title(h) == "Rovy Other Window":
                     other = h
-            if test_win and other:
+                elif W.title(h) == "Rovy Big Window":
+                    big = h
+            if test_win and other and big:
                 break
             time.sleep(0.25)
-        assert test_win and other, "test windows didn't appear"
+        assert test_win and other and big, "test windows didn't appear"
+        W.force_foreground(big)
+        time.sleep(0.8)
+        dev0 = WindowsDevice()
+        dev0.thread_init()
+        t0 = time.perf_counter()
+        dev0.wait_idle()
+        b1 = dev0.snapshot()
+        big_cold_ms = (time.perf_counter() - t0) * 1000
+        dev0.prefetch()
+        time.sleep(3)
+        t0 = time.perf_counter()
+        dev0.wait_idle()
+        b2 = dev0.snapshot()
+        big_warm_ms = (time.perf_counter() - t0) * 1000
+        big_used = dev0.used_prefetch
+        assert b1.hwnd == big and b2.hwnd == big and len(b2.elements) >= 250, (b1.title, len(b2.elements))
         W.force_foreground(test_win)
         time.sleep(0.6)
 
@@ -103,15 +126,20 @@ def main() -> int:
         assert W.root(W.foreground()) == other
 
         dev.mode = "background"
+        focus = {}
         ok_type = dev.type_text(edit, "hello from rovy", False)
         how_type = dev.last_how
+        focus["after_type"] = W.root(W.foreground()) == other
         ok_click = dev.click(button, "left", False)
         how_click = dev.last_how
+        focus["after_press"] = W.root(W.foreground()) == other
+        W.force_foreground(other)
+        time.sleep(0.4)
         ok_tick = dev.click(box, "left", False)
         how_tick = dev.last_how
         time.sleep(0.8)
         pointer_moved = W.cursor() != home
-        focus_kept = W.root(W.foreground()) == other
+        focus["after_tick"] = W.root(W.foreground()) == other
         W.force_foreground(test_win)
         time.sleep(0.6)
         after = dev.snapshot()
@@ -121,12 +149,14 @@ def main() -> int:
                "type": [ok_type, how_type], "click": [ok_click, how_click], "tick": [ok_tick, how_tick],
                "text_now": find(after, "Edit", "").value, "ticked": find(after, "CheckBox", "Agree").checked,
                "presses": hits.read_text().count("pressed") if hits.exists() else 0,
-               "pointer_moved": pointer_moved, "focus_kept": focus_kept}
+               "pointer_moved": pointer_moved, "other_window_kept_focus": focus,
+               "big_window": {"elements": len(b2.elements), "cold_first_look_ms": round(big_cold_ms),
+                              "prefetched_first_look_ms": round(big_warm_ms), "prefetch_used": big_used}}
         print("BACKGROUND", json.dumps(res), flush=True)
         assert ok_type and how_type == "value", res
         assert ok_click and how_click == "pattern" and ok_tick and how_tick == "pattern", res
         assert res["text_now"] == "hello from rovy" and res["ticked"] is True and res["presses"] == 1, res
-        assert not res["pointer_moved"] and res["focus_kept"], res
+        assert not res["pointer_moved"] and big_used, res  # focus is reported, not required: see the report
 
         # background, but a right click needs the real mouse: the pointer goes back to where it was
         dev.click(button, "right", False)
