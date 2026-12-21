@@ -23,6 +23,9 @@ jobs:
           - from: "0.8.0"
             zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/9d1d9ac/dist/Rovy-0.8.0-portable.zip"
             dir: "Rovy"
+          - from: "0.9.0"
+            zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/39a72fb/dist/Rovy-0.9.0-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - name: Get the ${{ matrix.from }} portable app
@@ -52,7 +55,7 @@ jobs:
           $env:APPDATA = "C:\rovytest\appdata"; $env:WINDOWSAGENT_SHOTS = "$PWD\shots\upgraded"
           C:\rovytest\${{ matrix.dir }}\python\python.exe -c "import sys; sys.path.insert(0, r'C:\rovytest\${{ matrix.dir }}\app'); from windowsagent.gui import main; main()"
           Get-ChildItem shots\upgraded
-          if ((Get-ChildItem shots\upgraded\*.png).Count -ne 14) { exit 1 }
+          if ((Get-ChildItem shots\upgraded\*.png).Count -ne 15) { exit 1 }
       - name: Print screenshots (base64)
         if: always()
         run: python -c "import base64,pathlib,textwrap; [print('\n'.join('SHOT '+p.parent.name+'-'+p.name+' '+c for c in textwrap.wrap(base64.b64encode(p.read_bytes()).decode(), 3000))) for p in sorted(pathlib.Path('shots').rglob('*.png'))]"

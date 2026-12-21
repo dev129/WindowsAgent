@@ -552,10 +552,17 @@ class VoiceController:  # pragma: no cover - wires Windows parts; logic is small
             return
         self.listen()
 
+    on_wake: Callable[[], None] | None = None  # 0.10: the app starts reading the front window meanwhile
+
     def listen(self) -> None:
         if self.listening.is_set():
             return
         self.speaker.stop()
+        if self.on_wake is not None:
+            try:
+                self.on_wake()
+            except Exception:
+                pass
         threading.Thread(target=self._listen, name="listen", daemon=True).start()
 
     def follow_up(self) -> None:

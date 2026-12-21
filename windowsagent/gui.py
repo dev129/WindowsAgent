@@ -22,6 +22,7 @@ from . import APP_NAME, VERSION
 from . import autostart as AS, glass as GL, history as HI, sysaccess as SA, webui as WU
 from . import gate as G
 from . import diagnose as D
+from . import guide as GM, timing as TM
 from . import launcher as LN
 from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
@@ -885,6 +886,8 @@ class AgentApp(wx.App, App09):
         self.reminder_service = ReminderService(self.reminder_store, lambda item: wx.CallAfter(self._remind, item))
         self.loop.on_finished = lambda summary, ok: wx.CallAfter(self._finished, summary, ok)
         self.loop.on_error = lambda where, text: D.record_error(app_dir(), where, text)
+        self.loop.on_timing = self._save_timing  # 0.10
+        self.voice.on_wake = self.prefetch_screen
 
         # windows: the glass WebView UI, or the old wx windows if WebView2 isn't there
         self.web = False
@@ -1113,6 +1116,7 @@ class AgentApp(wx.App, App09):
             return
         # opened from another app: "this"/"here" in the next task means that app
         self.from_hotkey = from_hotkey and W.root(W.foreground()) not in (W.root(self.pill.GetHandle()),)
+        self.prefetch_screen()
         self.pill.open_bar()
         if self.mcp.path.exists() and not self.mcp.started:
             self.start_mcp()
@@ -1444,6 +1448,8 @@ class AgentApp(wx.App, App09):
                 self.pill.finish()
                 self.settings.mini_orb = False
                 self._orb("ready")
+                self.settings.app_notes = ("Excel: dates are DD-MM-YYYY\nChrome: open links in a new tab\n"
+                                           "WhatsApp: never send without asking me")
                 self.open_settings("telegram")
                 wx.CallLater(3000, step, 119)
             elif i == 119:
@@ -1452,6 +1458,12 @@ class AgentApp(wx.App, App09):
                 wx.CallLater(1500, step, 120)
             elif i == 120:
                 screen("14-settings-voiceid.png")
+                self.settings_win.go("apps")
+                wx.CallLater(1500, step, 121)
+            elif i == 121:
+                screen("15-settings-apps.png")
+                info["guide_routed"] = GM.is_guide_ask("settings mein bluetooth kahan hai")
+                info["act_mode"] = self.settings.act_mode
                 print("SHOTS_INFO", json.dumps(info, default=str), flush=True)
                 import faulthandler
                 faulthandler.cancel_dump_traceback_later()
@@ -1679,7 +1691,11 @@ class AgentApp(wx.App, App09):
 
     def _route(self, text: str):
         """0.9: a plain question (no app, file, mail or system) is answered without the screen,
-        by NVIDIA first if he saved a key (his option B), else Gemini with Google Search."""
+        by NVIDIA first if he saved a key (his option B), else Gemini with Google Search.
+        0.10: "how do I… / kaise karu…" about the screen or an app is guide mode: Rovy draws, never acts."""
+        if GM.is_guide_ask(text) and (self.settings.guide_auto or GM.strip_force(text) != text.strip()):
+            self._start_loop(GM.strip_force(text) or text, guide=True)
+            return
         if self.wants_plain(text):
             self.start_ask(text)
         else:
@@ -1701,7 +1717,24 @@ class AgentApp(wx.App, App09):
             self.last_spoken = False
             self.voice.follow_up()
 
-    def _start_loop(self, text: str):
+    def prefetch_screen(self):
+        """0.10: start reading the front window as soon as the bar opens or the wake word is heard."""
+        try:
+            if self.settings.screen_read and not self.loop.running and hasattr(self.device, "prefetch"):
+                self.device.prefetch()
+        except Exception:  # noqa: BLE001 - only a speed-up
+            pass
+
+    def _save_timing(self, rec: dict):
+        try:
+            TM.append(app_dir() / "timings.jsonl", rec)
+        except OSError:
+            pass
+
+    def timing_text(self) -> str:
+        return TM.summary_text(TM.summary(TM.load(app_dir() / "timings.jsonl")))
+
+    def _start_loop(self, text: str, guide: bool = False):
         if not self.settings.screen_read:  # he said "Not now" to screen access
             msg = ("Screen access is off, so I can't work inside apps. Turn it on in Settings > System access, "
                    "or ask for a quick command (volume, apps, files, Calendar).")
@@ -1716,7 +1749,7 @@ class AgentApp(wx.App, App09):
         self.pill.task(text)
         self.last_task = text
         D.mark_task(app_dir(), text)
-        self.loop.start(text, from_current_window=self.from_hotkey)
+        self.loop.start(text, from_current_window=self.from_hotkey, guide=guide)
         self.from_hotkey = False
 
     def _voice_status(self, t: str):
@@ -1840,7 +1873,7 @@ class AgentApp(wx.App, App09):
                 "autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
                 "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Now {VERSION}",
                 "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows(),
-                "diag_report": self.last_report}
+                "diag_report": self.last_report, "timing": self.timing_text()}
 
     def save_settings(self, values: dict):
         old_ontop = self.settings.always_on_top
@@ -2128,7 +2161,7 @@ class AgentApp(wx.App, App09):
             screen_read=st.screen_read, system_tools=st.system_tools, user_stop=st.user_stop,
             alt_space=bool(getattr(self, "alt_space", True)), edge_glow=st.edge_glow, folder=app_dir(),
             last_task=self.last_task, last_reason=getattr(self.loop, "last_reason", "") if self.last_task else "",
-            recent=list(self.recent), previous_run=self.previous_run)
+            recent=list(self.recent), previous_run=self.previous_run, timing=self.timing_text())
 
     def run_diagnostics(self, win):
         env = self.diag_env()

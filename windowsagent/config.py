@@ -241,6 +241,11 @@ class Settings:
     backup_model = property(lambda s: str(s._get("backup_model", "gemini-3.8-flash")).strip() or "gemini-3.8-flash",
                             lambda s, v: s._set("backup_model", str(v).strip() or "gemini-3.8-flash"))
     ai_cursor = property(lambda s: bool(s._get("ai_cursor", True)), lambda s, v: s._set("ai_cursor", bool(v)))
+    # 0.10 (Freefall ideas)
+    act_mode = property(lambda s: s._get("act_mode", "background") if s._get("act_mode", "background") in ("background", "drive")
+                        else "background", lambda s, v: s._set("act_mode", v if v in ("background", "drive") else "background"))
+    guide_auto = property(lambda s: bool(s._get("guide_auto", True)), lambda s, v: s._set("guide_auto", bool(v)))
+    app_notes = property(lambda s: str(s._get("app_notes", ""))[:4000], lambda s, v: s._set("app_notes", str(v or "")[:4000]))
     weather_city = property(lambda s: str(s._get("weather_city", "Jaipur")).strip()[:60] or "Jaipur",
                             lambda s, v: s._set("weather_city", str(v).strip()[:60] or "Jaipur"))
     brief_time = property(lambda s: str(s._get("brief_time", "")), lambda s, v: s._set("brief_time", str(v)))

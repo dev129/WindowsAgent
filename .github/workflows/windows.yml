@@ -26,6 +26,9 @@ jobs:
       - name: Voice ID (download extras, Windows voices, wake.ps1 audio)
         timeout-minutes: 8
         run: python tests/voiceid_check.py
+      - name: Background mode + faster first look (0.10, real windows)
+        timeout-minutes: 4
+        run: python tests/bg_check.py
       - name: UI screenshots + Start menu shortcut (glass, solid, safe drawing)
         timeout-minutes: 14
         run: |

@@ -271,6 +271,7 @@ class Env:
     last_reason: str = ""
     recent: list = field(default_factory=list)  # recent error/system lines of this run
     previous_run: str = ""  # "closed without quitting" note from start-up
+    timing: str = ""  # 0.10: average of the last 10 AI tasks (timings.jsonl)
 
 
 def run(env: Env) -> list[Check]:
@@ -334,6 +335,9 @@ def run(env: Env) -> list[Check]:
                    "" if env.screen_read else "Settings > System access: turn on Screen access, or Rovy can't do tasks in apps."))
     c.append(Check("Stop on mouse move", INFO, "on: moving the mouse after Rovy starts clicking stops the task"
                    if env.user_stop else "off"))
+
+    if env.timing:
+        c.append(Check("Speed", INFO, env.timing))
 
     # last task and errors of this run
     if env.last_task:

@@ -149,9 +149,17 @@ def _sup(m):
     return InstantAction("scroll", {"direction": "up"})
 
 
-@rule(r"thoda aur|aur thoda|thoda or|aur neeche|aur niche|aur upar|(?:aur|or|more|bas thoda aur)")
+@rule(r"thoda aur|aur thoda|thoda or|aur neeche|aur niche|aur upar|(?:aur|or|more|bas thoda aur)|"
+      r"thoda aur (?:neeche|niche|upar|oopar)")
 def _more(m):
-    return InstantAction("more", {"hint": "up" if "upar" in m.group(0) else ""})
+    t = m.group(0)
+    return InstantAction("more", {"hint": "up" if ("upar" in t or "oopar" in t) else ("down" if ("neeche" in t or "niche" in t) else "")})
+
+
+@rule(r"(?:again|once more|one more time|repeat(?: that| it)?|phir se|fir se|phirse|firse|dobara|dubara|"
+      r"ek baar aur|ek bar aur|ek baar phir|ek baar fir|wahi phir se|wapas se)(?: karo| kar do)?")
+def _again(m):
+    return InstantAction("again")
 
 
 @rule(r"swap(?: sides| windows)?|swap (?:karo|kar do)|(?:jagah|side|sides) badlo|(?:jagah|side|sides) badal do")
@@ -468,8 +476,47 @@ class InstantRunner:
         self.brief: Callable[[], str] | None = None
         self.sleep, self.clock = sleep, clock
         self.last_scroll = ""
+        self.last_repeat: tuple[InstantAction, float] | None = None  # 0.10: "again" / "thoda aur"
+
+    # 0.10 (Freefall's instant "again"): small commands that make sense to do once more
+    REPEAT_WINDOW = 30.0
+    REPEATABLE_KEYS = {"ctrl+plus", "ctrl+minus", "alt+left", "f5", "ctrl+tab", "ctrl+shift+tab"}
+
+    def _repeatable(self, a: InstantAction) -> bool:
+        if a.kind in ("scroll", "volume_up", "volume_down"):
+            return True
+        if a.kind == "media":
+            return a.args.get("key") in ("nexttrack", "prevtrack")
+        return a.kind == "keys" and a.args.get("combo") in self.REPEATABLE_KEYS
+
+    def _recent(self) -> InstantAction | None:
+        if self.last_repeat and 0 <= self.clock() - self.last_repeat[1] <= self.REPEAT_WINDOW:
+            return self.last_repeat[0]
+        return None
 
     def run(self, a: InstantAction) -> str | None:
+        if a.kind == "again":
+            prev = self._recent()
+            if prev is None:
+                return "Dobara kya karun? Pichle 30 second mein koi chhota kaam (scroll, volume, gaana, zoom) nahi hua."
+            reply = self._run(prev)
+            return ("Phir se: " + reply) if reply else reply
+        if a.kind == "more" and not a.args.get("hint"):
+            prev = self._recent()
+            if prev is not None and prev.kind != "scroll":
+                reply = self._run(prev)
+                return ("Thoda aur: " + reply) if reply else reply
+        return self._run(a)
+
+    def _run(self, a: InstantAction) -> str | None:
+        reply = self._run1(a)
+        if reply is not None and self._repeatable(a):
+            self.last_repeat = (a, self.clock())
+        elif reply is not None and a.kind == "more":
+            self.last_repeat = (InstantAction("scroll", {"direction": self.last_scroll}), self.clock())
+        return reply
+
+    def _run1(self, a: InstantAction) -> str | None:
         k, g = a.kind, a.args
         if k == "weather":
             return self.weather() if self.weather else None

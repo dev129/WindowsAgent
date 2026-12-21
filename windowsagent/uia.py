@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 
+from . import actmode
 from . import apps as _apps
 from . import capture as _capture
 from . import safety
@@ -68,6 +69,13 @@ def _call_with_timeout(fn, timeout: float = 4.0) -> bool:
     return box["ok"] or t.is_alive()  # still running = the call went through and the app is busy
 
 
+def _keep_mta() -> None:
+    """0.10: one thread that never leaves COM's multithreaded apartment, so the UI Automation objects
+    made once stay valid for every task thread (each joins the same apartment)."""
+    _co_init()
+    threading.Event().wait()
+
+
 class WindowsDevice:
     def __init__(self) -> None:
         self.uia = None
@@ -76,12 +84,27 @@ class WindowsDevice:
         self.target: int = 0  # hwnd the agent is working in
         self.last_external: int = 0  # last foreground window that isn't ours (GUI timer updates it)
         self.before_input = lambda x, y: None  # GUI moves its status pill out of the way
+        # 0.10 background mode (Freefall idea): act through UI Automation, the pointer stays put
+        self.mode = "drive"
+        self.retry = False  # the agent sets it when the same action repeats on an unchanged window
+        self.last_how = ""  # "pattern" / "value" / "mouse" / "keys", for the timing log
+        self.used_prefetch = False
+        self._pre = None  # (taken_at, hwnd, title, rect, screen) read when the bar opened
+        self._snap_lock = threading.Lock()
+        self._init_lock = threading.Lock()
         threading.Thread(target=self.apps.refresh, daemon=True).start()
+        threading.Thread(target=_keep_mta, name="uia-mta", daemon=True).start()
 
     # ------------------------------------------------------------------ setup
 
     def thread_init(self) -> None:
         _co_init()
+        with self._init_lock:
+            if self.uia is not None:  # 0.10: set up once; the objects live in the process's MTA
+                return
+            self._setup()
+
+    def _setup(self) -> None:
         sys.coinit_flags = COINIT_MULTITHREADED  # read by comtypes on first import
         import comtypes  # noqa: F401
         import comtypes.client as cc
@@ -124,6 +147,8 @@ class WindowsDevice:
     def wait_idle(self) -> None:
         """Short settle: wait until the window title and size stop changing (max ~2s)."""
         h = self._pick_target()
+        if self._pre_ok(h):
+            return  # 0.10: read moments ago when the bar opened
         last = None
         for _ in range(8):
             cur = (W.title(h), W.rect(h)) if h else None
@@ -133,9 +158,40 @@ class WindowsDevice:
             time.sleep(0.25)
 
     def snapshot(self) -> Screen | None:
-        s = self._snapshot()
+        with self._snap_lock:
+            pre, self._pre = self._pre, None
+            h = self._pick_target()
+            if pre is not None and actmode.prefetch_usable(pre, time.monotonic(), h, W.title(h), W.rect(h)):
+                s, self.used_prefetch = pre[4], True
+                self.target = h
+            else:
+                s, self.used_prefetch = self._snapshot(), False
         self._last_screen_elements = s.elements if s else None
         return s
+
+    def _pre_ok(self, h: int) -> bool:
+        pre = self._pre
+        try:
+            return pre is not None and actmode.prefetch_usable(pre, time.monotonic(), h, W.title(h), W.rect(h))
+        except Exception:
+            return False
+
+    def prefetch(self) -> None:
+        """0.10: read the front window now (bar opened / wake word), so the task's first look is instant."""
+        def run():
+            try:
+                self.thread_init()
+                if not self._snap_lock.acquire(blocking=False):
+                    return  # a task is reading right now
+                try:
+                    s = self._snapshot()
+                    if s is not None and not s.own_app:
+                        self._pre = (time.monotonic(), s.hwnd, s.title, s.rect, s)
+                finally:
+                    self._snap_lock.release()
+            except Exception:
+                self._pre = None
+        threading.Thread(target=run, name="uia-prefetch", daemon=True).start()
 
     def _snapshot(self) -> Screen | None:
         hwnd = self._pick_target()
@@ -297,15 +353,28 @@ class WindowsDevice:
     def _point_is_target(self, x: int, y: int) -> bool:
         return W.window_at(x, y) == self.target
 
+    def _bg(self) -> bool:
+        return actmode.norm_mode(self.mode) == "background"
+
+    def _keep(self):
+        return actmode.KeepPointer(self._bg(), W.cursor, W.move)
+
     def click(self, el: UiElement, button: str, double: bool) -> bool:
+        if el.ref is not None and actmode.click_plan(el.patterns, button, double, self.mode, self.retry) == "pattern":
+            if self._pattern_click(el):  # 0.10 background: no pointer, no focus change
+                self.last_how = "pattern"
+                return True
         self._ensure_front()
         x, y = el.center
         self.before_input(x, y)
         if not self._point_is_target(x, y) and el.ref is not None and button == "left" and not double:
             # Something covers it (a popup, our pill): use the element's own action instead.
             if self._pattern_click(el):
+                self.last_how = "pattern"
                 return True
-        return W.click(x, y, button, double)
+        self.last_how = "mouse"
+        with self._keep():
+            return W.click(x, y, button, double)
 
     def _pattern_click(self, el: UiElement) -> bool:
         UIA, ref = self.UIA, el.ref
@@ -331,9 +400,33 @@ class WindowsDevice:
     def click_xy(self, x: int, y: int, button: str, double: bool) -> bool:
         self._ensure_front()
         self.before_input(x, y)
-        return W.click(x, y, button, double)
+        self.last_how = "mouse"
+        with self._keep():
+            return W.click(x, y, button, double)
+
+    def _set_value(self, el: UiElement, text: str) -> bool:
+        """0.10 background typing: ValuePattern.SetValue, then read it back. False = type for real."""
+        UIA, ref = self.UIA, el.ref
+        try:
+            if not _call_with_timeout(lambda: ref.GetCurrentPattern(PAT_VALUE)
+                                      .QueryInterface(UIA.IUIAutomationValuePattern).SetValue(text)):
+                return False
+            got = ref.GetCurrentPattern(PAT_VALUE).QueryInterface(UIA.IUIAutomationValuePattern).CurrentValue
+        except Exception:
+            return False
+        return actmode.value_matches(text, got)
 
     def type_text(self, el: UiElement | None, text: str, enter: bool) -> bool:
+        if el is not None and el.ref is not None:
+            secret = el.is_password or el.is_secret or safety.is_secret_field(
+                el.is_password, el.editable, " ".join([el.name, el.automation_id, el.help_text]))
+            proc = W.process_name(W.pid_of(self.target)) if self.target else ""
+            if actmode.type_plan(mode=self.mode, patterns=el.patterns, ctype=el.ctype, editable=el.editable,
+                                 secret=secret, process=proc or "", text=text, enter=enter, retry=self.retry) == "value":
+                if self._set_value(el, text):
+                    self.last_how = "value"
+                    return True
+        self.last_how = "keys"
         self._ensure_front()
         if el is not None:
             focused = False
@@ -346,7 +439,8 @@ class WindowsDevice:
             if not focused:
                 x, y = el.center
                 self.before_input(x, y)
-                W.click(x, y)
+                with self._keep():
+                    W.click(x, y)
             time.sleep(0.1)
         f = self.focused_element()
         if f is None or not f.editable:
@@ -373,7 +467,9 @@ class WindowsDevice:
     def scroll(self, x: int, y: int, direction: str, amount: int) -> bool:
         self._ensure_front()
         self.before_input(x, y)
-        return W.wheel(x, y, direction, amount)
+        self.last_how = "mouse"
+        with self._keep():
+            return W.wheel(x, y, direction, amount)
 
     def failsafe_triggered(self) -> bool:
         x, y = W.cursor()

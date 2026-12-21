@@ -58,6 +58,6 @@ shots = sorted(p.name for p in (out / mode).glob("*.png"))
 print("screenshots:", mode, shots)
 lnk = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Rovy.lnk"
 print("start menu shortcut:", lnk.exists(), lnk)
-assert len(shots) == 14, "screenshots missing"
+assert len(shots) == 15, "screenshots missing"
 assert lnk.exists(), "Start menu shortcut not made"
 print("UI SHOTS OK", mode)

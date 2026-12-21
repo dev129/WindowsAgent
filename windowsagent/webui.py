@@ -8,7 +8,7 @@ from .config import ACCENTS, DEFAULT_MODELS, EFFORTS, PROVIDERS
 
 PROVIDER_LABELS = {"gemini": "Gemini (Google, free tier)", "claude": "Claude (Anthropic, paid)",
                    "ollama": "Ollama (on this laptop, no key)"}
-SECTIONS = (("history", "History"), ("general", "General"), ("voice", "Voice"), ("brief", "Weather & brief"),
+SECTIONS = (("history", "History"), ("general", "General"), ("apps", "Apps & speed"), ("voice", "Voice"), ("brief", "Weather & brief"),
             ("telegram", "Telegram"), ("calendar", "Google Calendar"),
             ("mcp", "MCP tools"), ("system", "System access"), ("look", "Look"), ("updates", "Updates"), ("diagnostics", "Diagnostics"), ("about", "About"))
 # sections where the page shows no Save button (nothing to save there)
@@ -73,6 +73,20 @@ def schema(st, extra: dict) -> list[dict]:
     add("general", "buttons_general", "buttons", "", None, buttons=[
         {"id": "check_ollama", "label": "Check Ollama"}, {"id": "desktop_shortcut", "label": "Desktop shortcut"},
         {"id": "clear_keys", "label": "Delete saved keys", "danger": True}])
+
+    # Apps & speed (0.10, ideas from Freefall)
+    add("apps", "act_mode", "seg", "How Rovy clicks and types", st.act_mode,
+        options=opts((("background", "Background"), ("drive", "Drive (real mouse)"))),
+        sub="Background presses buttons and fills plain text boxes through Windows itself; if that can't work, "
+            "it uses the real mouse and puts the pointer back")
+    add("apps", "guide_auto", "bool", "\"Kaise karu…\" shows me the way instead of doing it", st.guide_auto,
+        sub="Guide mode: Rovy draws numbered arrows on the screen and explains; it never clicks. Start with \"guide:\" to force it")
+    add("apps", "app_notes", "textarea", "Notes for each app (one per line, App: note)", st.app_notes,
+        hint="Excel: dates are DD-MM-YYYY\nChrome: open links in a new tab\nWhatsApp: never send without asking me",
+        sub="Up to 10 apps, 5 notes each. A note is sent only while Rovy works in that app. No passwords here")
+    add("apps", "timing_status", "status", "Speed (last 10 AI tasks)", extra.get("timing", "") or "No AI tasks timed yet.")
+    add("apps", "note_apps", "info", "", "Say \"again\", \"phir se\" or \"thoda aur\" within 30 seconds to repeat a "
+        "quick command: scroll, volume, next/previous song, zoom, back, next tab.")
 
     # Voice
     add("voice", "voice_engine", "seg", "Voice engine", st.voice_engine,
@@ -232,7 +246,7 @@ def apply(st, values: dict) -> dict:
     simple = {"ollama_url": str, "effort": str, "extra_hard_sites": None, "wake_phrases": None, "reply_language": str,
               "voice_model": str, "tts_model": str, "tts_voice": str, "voice_engine": str, "live_model": str, "speed": str,
               "custom_instructions": str, "nvidia_model": str, "backup_model": str, "weather_city": str,
-              "user_name": str, "voiceid_strict": str}
+              "user_name": str, "voiceid_strict": str, "act_mode": str, "app_notes": None}
     attr = {"extra_hard_sites": "extra_hard_sites_text", "wake_phrases": "wake_phrases_text"}
     for key in simple:
         if key in v:
@@ -243,7 +257,7 @@ def apply(st, values: dict) -> dict:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
                 "system_tools", "screen_read", "safe_drawing", "plain_answers", "mask_secrets", "backup_chain",
-                "brief_speak", "telegram_on", "voiceid_on", "home_view", "mini_orb", "ai_cursor"):
+                "brief_speak", "telegram_on", "voiceid_on", "home_view", "mini_orb", "ai_cursor", "guide_auto"):
         if key in v:
             setattr(st, key, bool(v[key]))
     before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)

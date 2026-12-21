@@ -12,7 +12,7 @@ import traceback
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from . import backup, secrets_mask
+from . import appnotes, backup, guide as guide_mod, secrets_mask, timing
 from . import overlay as overlay_mod
 from . import gate as G
 from . import reminders as R
@@ -74,9 +74,11 @@ class _WatchedGate:
         w = self._loop.interrupt
         if w is not None:
             w.disarm()
+        t0 = time.monotonic()
         try:
             return fn(*a)
         finally:
+            self._loop._waited((time.monotonic() - t0) * 1000)
             if w is not None and self._loop.running:
                 w.arm()
 
@@ -133,14 +135,19 @@ class AgentLoop:
         self.on_finished: Callable[[str, bool], None] = lambda s, ok: None
         self.on_error: Callable[[str, str], None] | None = None  # writes errors.log (0.7.2)
         self.last_reason = ""
+        self.on_timing: Callable[[dict], None] | None = None  # 0.10: one line per task in timings.jsonl
+        self.guide = False
+        self.timer = timing.TaskTimer()
+        self._wait_ms = 0.0
 
     # ------------------------------------------------------------------ control
 
-    def start(self, task: str, from_current_window: bool = True) -> bool:
+    def start(self, task: str, from_current_window: bool = True, guide: bool = False) -> bool:
         if self.running:
             return False
         self.running = True
         self._stop_reason = None
+        self.guide = bool(guide)
         self.log("user", task)
         self._thread = threading.Thread(target=self._run_thread, args=(task, from_current_window),
                                         name="agent", daemon=True)
@@ -185,6 +192,14 @@ class AgentLoop:
         self.repeat = 0
         self.usage = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0,
                       "cache_creation_input_tokens": 0}
+        self.timer = timing.TaskTimer()
+        self._wait_ms = 0.0
+        self.last_sent = ""  # 0.10: the last window text the model got, for "unchanged"
+        self.notes = appnotes.parse(getattr(self.settings, "app_notes", "") or "")
+        self.notes_sent: set[str] = set()
+        mode = getattr(self.settings, "act_mode", "drive")
+        if hasattr(self.device, "mode"):
+            self.device.mode = mode
         summary, ok = "Stopped", False
         self.last_reason = ""  # why the task stopped, in his words; the UI shows it (0.7.2)
         try:
@@ -202,7 +217,12 @@ class AgentLoop:
                 self.interrupt.arm()
             now = self.now().strftime("%a %d %b %Y, %H:%M")
             first = self.observe()
+            self.timer.prefetch = bool(getattr(self.device, "used_prefetch", False))
             context = self.context_block(task)
+            notes = self._notes_for(self.last_screen)
+            if notes:
+                context = (context + "\n\n" + notes).strip()
+            self.last_sent = first.text
             intro = (f"Task from the user: {task}\n"
                      + ("(Asked with the hotkey while this window was open; \"this\" or \"here\" means this window.)\n"
                         if from_current else "")
@@ -227,7 +247,10 @@ class AgentLoop:
                         summary, ok = f"{step - 1} steps ke baad aapke kehne pe ruk gaya.", False
                         return
                 self._status(f"Thinking · step {step}/{max_steps}")
+                self.timer.steps = step
+                t0 = time.monotonic()
                 resp = self._create(self.request_body(messages))
+                self.timer.add("model", (time.monotonic() - t0) * 1000)
                 self._check_stop()
                 self._track(resp.get("usage") or {})
                 content = sanitize_for_replay(resp.get("content") or [])
@@ -259,7 +282,7 @@ class AgentLoop:
                         finished = True
                         summary, ok = str(inp.get("summary") or "Done."), bool(inp.get("success", True))
                         continue
-                    r = self.execute(name, inp)
+                    r = self.timed_execute(name, inp)
                     results.append(_tool_result(tu["id"], r.text, r.image_b64, r.is_error))
                 if finished:
                     return
@@ -304,6 +327,7 @@ class AgentLoop:
             if summary:
                 self.log("agent", ("✅ " if ok else "⚠️ ") + summary)
             self._log_usage()
+            self._write_timing(ok)
             self.running = False
             self.status("Idle")
             try:
@@ -358,7 +382,7 @@ class AgentLoop:
             "max_tokens": 16000,
             "system": self.system_blocks(),
             "cache_control": {"type": "ephemeral"},
-            "tools": tools.definitions() + (self.mcp.tool_defs() if self.mcp is not None else []),
+            "tools": self.tool_defs(),
             "tool_choice": {"type": "auto", "disable_parallel_tool_use": True},
             "output_config": {"effort": self.settings.effective_effort},
             "messages": messages,
@@ -376,6 +400,8 @@ class AgentLoop:
         custom = tools.custom_rule(self.settings.custom_instructions)
         if custom:
             extra.append(custom)
+        if self.guide:
+            extra.append(guide_mod.RULE)
         return [{"type": "text", "text": tools.SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}},
                 {"type": "text", "text": "\n\n".join(extra)}]
 
@@ -394,6 +420,14 @@ class AgentLoop:
     # ------------------------------------------------------------------ observing
 
     def observe(self, force_image: bool = False) -> Observation:
+        t0 = time.monotonic()
+        w0 = self._wait_ms
+        try:
+            return self._observe(force_image)
+        finally:
+            self.timer.add("observe", (time.monotonic() - t0) * 1000 - (self._wait_ms - w0))
+
+    def _observe(self, force_image: bool = False) -> Observation:
         """Reads the target window through the safety gate. If it is sensitive, nothing about it is
         returned: the loop waits for you (hand-off) and reads again after you press Continue."""
         while True:
@@ -449,6 +483,15 @@ class AgentLoop:
             if settle:
                 self.sleep(settle * (0.6 if self.settings.speed == "fast" else 1.0))
             o = self.observe()
+            notes = self._notes_for(self.last_screen)
+            if notes:
+                prefix = notes + "\n\n" + prefix
+            if not o.image_b64 and o.text == self.last_sent and self.last_screen is not None:
+                # 0.10 (Freefall's change gate): the same window again costs one line, not the whole list
+                self.timer.unchanged += 1
+                return Result(prefix + repeat_note + "\n(The window is unchanged since the last screen you got: "
+                              "same text, same element ids.)")
+            self.last_sent = o.text
             return Result(prefix + repeat_note + "\n" + o.text, o.image_b64)
 
         def element(key: str = "element_id") -> UiElement | None:
@@ -474,6 +517,9 @@ class AgentLoop:
             return False
 
         denied = Result("The user did not approve this action. Do not retry it. Use ask_user or finish.", is_error=True)
+        if self.guide and name not in guide_mod.TOOLS:
+            return Result(f"Refused: guide mode. The user wants to do it themselves, so {name} is not allowed. "
+                          "Draw on the screen (draw_on_screen) and explain the steps, then finish.", is_error=True)
         if self.overlay is not None and name in INPUT_TOOLS:
             self.overlay.clear()  # drawings never sit between the agent and what it clicks
         app_label = screen.app_label if screen else "the window"
@@ -534,7 +580,9 @@ class AgentLoop:
             double = bool(inp.get("double"))
             self._act(f"{'Double-click' if double else 'Click'} [{el.id}] {el.ctype} {safety.mask_secrets(el.label)[:60]}")
             self._point(el.rect, "click")
+            self._hint(dev)
             ok = dev.click(el, button, double)
+            self._acted(dev)
             return after(f"Done: click [{el.id}]." if ok else f"The click on [{el.id}] may have failed.", 0.3)
 
         if name == "click_xy":
@@ -556,7 +604,9 @@ class AgentLoop:
             button = "right" if inp.get("button") == "right" else "left"
             self._act(f"Click at ({vx},{vy})")
             self._point((x, y, x, y), "click")
+            self._hint(dev)
             ok = dev.click_xy(x, y, button, bool(inp.get("double")))
+            self._acted(dev)
             return after(f"Clicked ({vx},{vy})." if ok else f"Click at ({vx},{vy}) failed.", 0.3)
 
         if name == "type_text":
@@ -580,7 +630,10 @@ class AgentLoop:
                     return denied
             self._act(f"Type into [{el.id}]: {safety.mask_secrets(text)[:80]}")
             self._point(el.rect, "type")
-            if not dev.type_text(el if eid else None, text, enter):
+            self._hint(dev)
+            typed = dev.type_text(el if eid else None, text, enter)
+            self._acted(dev)
+            if not typed:
                 return after(f"Could not type into [{el.id}]. Try clicking it first.", 0.2)
             return after(f"Typed into [{el.id}]." + (" Pressed Enter." if enter else ""), 0.5)
 
@@ -597,6 +650,7 @@ class AgentLoop:
                     if not approve(f'Press {keys} on "{lbl}" in {app_label}?'):
                         return denied
             self._act(f"Press {keys}")
+            self.timer.acted("keys")
             if not dev.press_keys(keys):
                 return Result(f"Unknown key in '{keys}'. Use names like enter, esc, tab, ctrl+l, alt+f4, f5, pagedown.", is_error=True)
             return after(f"Pressed {keys}.", 0.5)
@@ -613,7 +667,9 @@ class AgentLoop:
                 l, t, r, b = screen.rect
                 x, y = (l + r) // 2, (t + b) // 2
             self._act(f"Scroll {direction} x{amount}")
+            self._hint(dev)
             dev.scroll(x, y, direction, amount)
+            self._acted(dev)
             return after(f"Scrolled {direction}.", 0.4)
 
         if name == "wait":
@@ -892,6 +948,55 @@ class AgentLoop:
         return Result(f"Unknown tool {name}.", is_error=True)
 
     # ------------------------------------------------------------------ helpers
+
+    def tool_defs(self) -> list[dict]:
+        defs = tools.definitions() + (self.mcp.tool_defs() if self.mcp is not None else [])
+        if self.guide:  # 0.10: the model isn't even offered a tool that acts
+            defs = [d for d in defs if d.get("name") in guide_mod.TOOLS]
+        return defs
+
+    def timed_execute(self, name: str, inp: dict) -> Result:
+        t0 = time.monotonic()
+        o0 = self.timer.ms.get("observe", 0.0)
+        w0 = self._wait_ms
+        try:
+            return self.execute(name, inp)
+        finally:
+            spent = (time.monotonic() - t0) * 1000
+            self.timer.add("act", spent - (self.timer.ms.get("observe", 0.0) - o0) - (self._wait_ms - w0))
+
+    def _waited(self, ms: float) -> None:
+        self._wait_ms += ms
+        self.timer.add("wait", ms)
+
+    def _hint(self, dev) -> None:
+        """Background mode: the same action again on an unchanged window uses the real mouse/keyboard."""
+        if hasattr(dev, "retry"):
+            dev.retry = self.repeat >= 1
+        if hasattr(dev, "last_how"):
+            dev.last_how = ""
+
+    def _acted(self, dev) -> None:
+        self.timer.acted(getattr(dev, "last_how", "") or "")
+
+    def _notes_for(self, screen) -> str:
+        if not getattr(self, "notes", None) or screen is None:
+            return ""
+        key = appnotes.match(self.notes, screen.app_label, screen.process, screen.title, getattr(screen, "url", ""))
+        if key is None or key in self.notes_sent:
+            return ""
+        self.notes_sent.add(key)
+        return appnotes.block(key, self.notes)
+
+    def _write_timing(self, ok: bool) -> None:
+        if self.on_timing is None or not self.timer.steps:
+            return
+        try:
+            st = self.settings
+            self.on_timing(self.timer.record("guide" if self.guide else "task", ok, st.provider,
+                                             st.model(st.provider), getattr(self, "backup_used", "")))
+        except Exception:
+            pass
 
     def _point(self, rect, kind: str) -> None:
         if self.cursor is None or not getattr(self.settings, "ai_cursor", True):
