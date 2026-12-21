@@ -77,8 +77,9 @@ def schema(st, extra: dict) -> list[dict]:
     # Apps & speed (0.10, ideas from Freefall)
     add("apps", "act_mode", "seg", "How Rovy clicks and types", st.act_mode,
         options=opts((("background", "Background"), ("drive", "Drive (real mouse)"))),
-        sub="Background presses buttons and fills plain text boxes through Windows itself; if that can't work, "
-            "it uses the real mouse and puts the pointer back")
+        sub="Background presses buttons and fills plain text boxes through Windows itself, so your mouse pointer "
+            "stays where it is (the window Rovy works in may still come to the front). If that can't work, it uses "
+            "the real mouse and puts the pointer back")
     add("apps", "guide_auto", "bool", "\"Kaise karu…\" shows me the way instead of doing it", st.guide_auto,
         sub="Guide mode: Rovy draws numbered arrows on the screen and explains; it never clicks. Start with \"guide:\" to force it")
     add("apps", "app_notes", "textarea", "Notes for each app (one per line, App: note)", st.app_notes,
