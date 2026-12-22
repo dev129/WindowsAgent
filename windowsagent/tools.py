@@ -14,6 +14,7 @@ How you act: call exactly one desktop tool per turn, then look at the new screen
 - To open a program use open_app. To open a website use open_url (it opens in the default browser), or click the browser's address bar and type.
 - To search, type into the search field with press_enter=true, or click the search/submit button.
 - Keyboard shortcuts are fine (press_keys "ctrl+l" focuses a browser address bar, "ctrl+t" opens a tab, "alt+tab" switches windows, "ctrl+s" saves).
+- do_steps (Rovy 0.11): when the next 2 to 5 actions are certain from this screen (for example click a field, type, press Enter), send them in one do_steps call instead of one call each. Rovy runs them in order, checks the window after each one and stops at the first problem; you then get the new screen. Don't plan past a page load or a dialog you can't see yet. It counts as your one tool for the turn.
 - If the screen did not change as expected, read it again and try a different approach. After 3 failed tries on the same step, ask_user or finish with what you found.
 
 Rules that the app also enforces in code:
@@ -117,6 +118,21 @@ def definitions() -> list[dict]:
               {"direction": _enum("Scroll direction", "up", "down", "left", "right"),
                "element_id": _int("Element to scroll over, or 0 for the middle of the window"),
                "amount": _int("Wheel notches, 1 to 15 (5 is about one screen)")}),
+        _tool("do_steps", "Run 2 to 5 certain desktop actions in order (click, click_xy, type_text, press_keys, scroll, wait), with the window checked after each. Element ids are from the latest screen; Rovy finds the same element again after each step and stops if it can't, if a step fails, or if the user denies an Allow. Fields a step doesn't use: 0, empty or false.",
+              {"steps": {"type": "array", "description": "The actions, 2 to 5, in order",
+                         "items": {"type": "object", "additionalProperties": False,
+                                   "required": ["tool", "element_id", "x", "y", "text", "press_enter", "keys",
+                                                "direction", "amount", "seconds"],
+                                   "properties": {
+                                       "tool": _enum("Action", "click", "click_xy", "type_text", "press_keys", "scroll", "wait"),
+                                       "element_id": _int("click / type_text / scroll: element id from the latest screen (0 = focused field for type_text, middle for scroll)"),
+                                       "x": _int("click_xy: view x"), "y": _int("click_xy: view y"),
+                                       "text": _str("type_text: text to put in the field"),
+                                       "press_enter": _bool("type_text: press Enter after typing"),
+                                       "keys": _str("press_keys: keys joined with +"),
+                                       "direction": _enum("scroll: direction", "up", "down", "left", "right"),
+                                       "amount": _int("scroll: wheel notches 1-15"),
+                                       "seconds": _int("wait: seconds 1-10")}}}}),
         _tool("wait", "Wait for something to load (1-10 seconds), then return the new screen.",
               {"seconds": _int("Seconds to wait, 1 to 10")}),
         _tool("read_screen", "Read the current window again without acting.", {}),

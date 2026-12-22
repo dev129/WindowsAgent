@@ -177,7 +177,8 @@ def main() -> int:
         res2 = agent_run(dev, test_win, other, home, hits)
         print("AGENT", json.dumps(res2), flush=True)
         assert res2["presses"] == 3 and res2["text_now"] == "typed by the agent", res2
-        assert res2["how"] == {"value": 1, "pattern": 1} and not res2["pointer_moved"], res2
+        assert res2["how"] == {"value": 1, "pattern": 1, "batched": 2} and not res2["pointer_moved"], res2
+        assert res2["model_calls"] == 2, res2  # one plan for both actions, then finish
         print("BG_CHECK OK", flush=True)
         return 0
     finally:
@@ -199,12 +200,13 @@ def agent_run(dev, test_win, other, home, hits) -> dict:
         def create_message(self, body):
             self.n += 1
             text = json.dumps(body["messages"])
-            if self.n == 1:
+            if self.n == 1:  # 0.11: both actions in one reply (do_steps)
                 eid = int(re.search(r'\[(\d+)\] Edit', text).group(1))
-                call = ("type_text", {"element_id": eid, "text": "typed by the agent", "press_enter": False})
-            elif self.n == 2:
-                eid = int(re.findall(r'\[(\d+)\] Button \\"Press me\\"', text)[-1])
-                call = ("click", {"element_id": eid})
+                bid = int(re.findall(r'\[(\d+)\] Button \\"Press me\\"', text)[-1])
+                blank = {"x": 0, "y": 0, "text": "", "press_enter": False, "keys": "", "direction": "down",
+                         "amount": 0, "seconds": 0, "element_id": 0}
+                call = ("do_steps", {"steps": [{**blank, "tool": "type_text", "element_id": eid, "text": "typed by the agent"},
+                                               {**blank, "tool": "click", "element_id": bid}]})
             else:
                 call = ("finish", {"summary": "done", "success": True})
             return {"content": [{"type": "tool_use", "id": f"t{self.n}", "name": call[0], "input": call[1]}],
@@ -222,8 +224,9 @@ def agent_run(dev, test_win, other, home, hits) -> dict:
     W.force_foreground(test_win)
     time.sleep(0.6)
     W.user32.SetCursorPos(*home)
+    model = Scripted()
     loop = AgentLoop(st, dev, G.UserGate(), log=lambda k, t: logs.append((k, t)), status=lambda s: None,
-                     clients={"claude": Scripted()}, sleep=time.sleep)
+                     clients={"claude": model}, sleep=time.sleep)
     loop.on_timing = recs.append
     done = threading.Event()
     loop.on_finished = lambda s, ok: done.set()
@@ -238,7 +241,8 @@ def agent_run(dev, test_win, other, home, hits) -> dict:
     return {"presses": hits.read_text().count("pressed"), "text_now": text_now, "how": rec.get("how"),
             "first_action_ms": rec.get("first_action_ms"), "total_ms": rec.get("total_ms"),
             "observe_ms": rec.get("observe_ms"), "act_ms": rec.get("act_ms"), "unchanged": rec.get("unchanged"),
-            "pointer_moved": W.cursor() != home, "errors": [t for k, t in logs if k == "error"]}
+            "pointer_moved": W.cursor() != home, "model_calls": model.n,
+            "errors": [t for k, t in logs if k == "error"]}
 
 
 if __name__ == "__main__":

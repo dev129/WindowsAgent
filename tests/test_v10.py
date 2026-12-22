@@ -296,7 +296,7 @@ def test_diagnose_shows_speed(tmp_path):
 
 
 def test_version():
-    assert VERSION == "0.10.1"
+    assert VERSION == "0.11.0"
 
 
 def test_gate_wait_is_not_counted_as_acting(tmp_path):

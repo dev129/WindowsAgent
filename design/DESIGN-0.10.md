@@ -14,3 +14,10 @@ Freefall (walidboulanouar/freefall, MIT, macOS-first) was read for ideas only; n
 Not taken (heavy for i5-6300U / 8 GB, or he said no): offline speech (Parakeet/Whisper), Live screen mode (~1 fps), MCP server mode, Freefall's decision model.
 
 Safety stays the same: secret fields are never typed into (both paths), banking/password screens hand off, Allow + UAC for system actions, guide mode can't act at all.
+
+## 0.11: several actions from one reply (Devansh: "Haan, 0.11 bana do", 22 Dec 2026)
+Idea from Mars-CRM-Agent/OpenSkydive (MIT; ideas only, no code): one model reply can carry a short plan.
+`do_steps` runs 2-5 of click / click_xy / type_text / press_keys / scroll / wait in order. Each step goes
+through the normal execute() (same safety checks and Allow cards), the window is read after each step,
+the element is found again on the new screen (same kind + label, nearest), and the first problem
+(element gone, error, denied Allow, stop) ends the rest. Not offered in guide mode.

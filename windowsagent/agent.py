@@ -137,6 +137,7 @@ class AgentLoop:
         self.last_reason = ""
         self.on_timing: Callable[[dict], None] | None = None  # 0.10: one line per task in timings.jsonl
         self.guide = False
+        self._in_batch = False
         self.timer = timing.TaskTimer()
         self._wait_ms = 0.0
 
@@ -486,7 +487,7 @@ class AgentLoop:
             notes = self._notes_for(self.last_screen)
             if notes:
                 prefix = notes + "\n\n" + prefix
-            if not o.image_b64 and o.text == self.last_sent and self.last_screen is not None:
+            if not o.image_b64 and o.text == self.last_sent and self.last_screen is not None and not self._in_batch:
                 # 0.10 (Freefall's change gate): the same window again costs one line, not the whole list
                 self.timer.unchanged += 1
                 return Result(prefix + repeat_note + "\n(The window is unchanged since the last screen you got: "
@@ -569,6 +570,9 @@ class AgentLoop:
             if not dev.switch_window(wid):
                 return after("Windows did not let me bring that window to the front. Try alt+tab or click it in the taskbar.", 0.5)
             return after("Switched window.", 0.6)
+
+        if name == "do_steps":
+            return self._do_steps(inp)
 
         if name == "click":
             el = element()
@@ -954,6 +958,95 @@ class AgentLoop:
         if self.guide:  # 0.10: the model isn't even offered a tool that acts
             defs = [d for d in defs if d.get("name") in guide_mod.TOOLS]
         return defs
+
+    BATCH_TOOLS = ("click", "click_xy", "type_text", "press_keys", "scroll", "wait")
+    MAX_STEPS = 5
+
+    def _do_steps(self, inp: dict) -> Result:
+        """0.11 (idea from an OpenSkydive repo): several certain actions from one model reply. Each one
+        goes through execute(), so every safety check and Allow still applies; the window is read after
+        each step, the element is found again on the new screen, and the first problem stops the rest."""
+        steps = inp.get("steps") if isinstance(inp.get("steps"), list) else []
+        if not steps:
+            return Result("do_steps needs 1 to 5 steps.", is_error=True)
+        plan = self.last_screen
+        lines: list[str] = []
+        last: Result | None = None
+        self._in_batch = True
+        try:
+            for k, raw in enumerate(steps[: self.MAX_STEPS], 1):
+                st = raw if isinstance(raw, dict) else {}
+                tool = str(st.get("tool", ""))
+                if tool not in self.BATCH_TOOLS:
+                    lines.append(f"Step {k}: '{tool}' can't be used in do_steps. Stopped here.")
+                    break
+                sub, why = self._step_input(tool, st, plan, k > 1)
+                if sub is None:
+                    lines.append(f"Step {k} ({tool}): stopped, {why}.")
+                    break
+                if k > 1:
+                    self._check_stop()
+                r = self.execute(tool, sub)
+                self.timer.acted("batched")
+                last = r
+                first = r.text.split("\n", 1)[0]
+                lines.append(f"Step {k} ({tool}): {first}")
+                if r.is_error:
+                    lines.append("Stopped here: the rest of the steps were not run.")
+                    break
+            else:
+                if len(steps) > self.MAX_STEPS:
+                    lines.append(f"Only the first {self.MAX_STEPS} steps run in one go.")
+        finally:
+            self._in_batch = False
+        if last is None:
+            return Result("\n".join(lines) or "No step ran.", is_error=True)
+        # the last step's own result carries the current window, in full (the model hasn't seen it)
+        stopped = last.is_error or len(lines) > len([x for x in lines if x.startswith("Step ")]) or \
+            sum(1 for x in lines if x.startswith("Step ")) < min(len(steps), self.MAX_STEPS)
+        return Result("\n".join(lines) + "\n\nResult of the last step that ran:\n" + last.text, last.image_b64, stopped)
+
+    def _step_input(self, tool: str, st: dict, plan, remap: bool):
+        def num(key, default=0):
+            try:
+                return int(st.get(key, default) or 0)
+            except (TypeError, ValueError):
+                return default
+
+        eid = num("element_id")
+        if eid and tool in ("click", "type_text", "scroll") and remap:
+            eid = self._same_element(plan, eid)
+            if not eid:
+                return None, "the element from the first screen isn't on the window any more"
+        if tool == "click":
+            return {"element_id": eid, "button": "left", "double": False}, ""
+        if tool == "click_xy":
+            return {"x": num("x"), "y": num("y"), "button": "left", "double": False}, ""
+        if tool == "type_text":
+            return {"element_id": eid, "text": str(st.get("text", "")), "press_enter": bool(st.get("press_enter"))}, ""
+        if tool == "press_keys":
+            return {"keys": str(st.get("keys", ""))}, ""
+        if tool == "scroll":
+            return {"direction": str(st.get("direction") or "down"), "element_id": eid, "amount": num("amount", 5) or 5}, ""
+        return {"seconds": num("seconds", 2) or 2}, ""
+
+    def _same_element(self, plan, eid: int) -> int:
+        """The id on the current screen of the element that had `eid` on the screen the plan was made
+        from: same kind and label; if several, the one nearest its old place. 0 = not found."""
+        now = self.last_screen
+        if plan is None or now is None:
+            return 0
+        old = plan.element(eid)
+        if old is None:
+            return 0
+        same = [e for e in now.elements if e.ctype == old.ctype and e.label == old.label]
+        if not same:
+            return 0
+        ox, oy = old.center
+        best = min(same, key=lambda e: abs(e.center[0] - ox) + abs(e.center[1] - oy))
+        if len(same) > 1 and not old.label:
+            return 0  # several unnamed boxes: not sure which one
+        return best.id
 
     def timed_execute(self, name: str, inp: dict) -> Result:
         t0 = time.monotonic()
