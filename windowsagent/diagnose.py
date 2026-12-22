@@ -261,6 +261,9 @@ class Env:
     wake_error: str = ""
     wake_phrases: str = ""
     wake_ignored: int = 0
+    wake_recent: list = field(default_factory=list)  # 0.10.1: last wake decisions
+    meter_ok: bool = True
+    meter_error: str = ""
     screen_read: bool = True
     system_tools: bool = True
     user_stop: bool = True
@@ -328,6 +331,12 @@ def run(env: Env) -> list[Check]:
     else:
         c.append(Check("Wake word", OK, f"listening for {env.wake_phrases or 'hi rovy'}"
                        + (f" · ignored {env.wake_ignored} times (video playing or not clear)" if env.wake_ignored else "")))
+        if not env.meter_ok:
+            c.append(Check("Video check", WARN, "can't see the speakers' sound" + (f" ({mask(env.meter_error)[:80]})"
+                           if env.meter_error else "") + ", so \"hi rovy\" must be said very clearly",
+                           "Settings > Voice > Voice ID: set it up so only your voice wakes Rovy."))
+        for ln in env.wake_recent[-5:]:
+            c.append(Check("Wake heard", INFO, ln))
 
     c.append(Check("Type bar", OK if env.alt_space else WARN, "Alt+Space ready" if env.alt_space else
                    "Alt+Space is taken by another app", "" if env.alt_space else "Use Ctrl+Alt+Space instead."))

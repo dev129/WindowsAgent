@@ -1,0 +1,22 @@
+name: audio
+on:
+  push:
+    paths: ["windowsagent/audiometer.py", "windowsagent/voice.py", "tests/meter_play_check.py", ".github/workflows/audio.yml"]
+  workflow_dispatch:
+jobs:
+  speakers:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Virtual sound card (VB-CABLE)
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Sound devices
+        shell: powershell
+        run: Get-PnpDevice -Class AudioEndpoint -ErrorAction SilentlyContinue | Format-Table -AutoSize Status, FriendlyName
+      - name: The video check sees speaker sound (0.10.1)
+        timeout-minutes: 3
+        run: python tests/meter_play_check.py

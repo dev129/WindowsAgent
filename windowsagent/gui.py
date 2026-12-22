@@ -2158,6 +2158,10 @@ class AgentApp(wx.App, App09):
             node=node_version() if self.mcp.servers else "", mic=mic, voice_on=st.voice_on,
             wake_error=getattr(self.voice, "wake_error", ""), wake_phrases=st.wake_phrases_text,
             wake_ignored=getattr(getattr(self.voice, "wake", None), "ignored", 0),
+            wake_recent=list(getattr(getattr(self.voice, "wake", None), "recent", []) or []),
+            meter_ok=bool(getattr(getattr(self.voice, "wake", None), "meter", None) is None
+                          or self.voice.wake.meter.reliable() or not st.voice_on),
+            meter_error=str(getattr(getattr(getattr(self.voice, "wake", None), "meter", None), "error", "") or ""),
             screen_read=st.screen_read, system_tools=st.system_tools, user_stop=st.user_stop,
             alt_space=bool(getattr(self, "alt_space", True)), edge_glow=st.edge_glow, folder=app_dir(),
             last_task=self.last_task, last_reason=getattr(self.loop, "last_reason", "") if self.last_task else "",

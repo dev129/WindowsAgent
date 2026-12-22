@@ -389,10 +389,23 @@ class Recorder:  # pragma: no cover - needs a microphone
 
 
 WAKE_MIN_CONF = 0.75  # 0.7.2: was 0.55, which let video speech through
+WAKE_STRICT_CONF = 0.9  # 0.10.1: when the speaker meter can't see the outputs
 DECOYS = ("hi", "hey", "okay", "ok", "hello", "hi there", "hey there", "rolling", "roti", "robbie", "ruby", "rocky",
           "honey", "money", "every", "very", "row", "rove", "road", "lovely", "rover", "royal", "high", "hire",
           "the video", "subscribe", "like", "and", "so", "yes", "no", "right", "really", "you know", "actually",
           "today", "everyone", "guys", "what", "now", "here", "there", "this", "that", "music", "game", "play")
+
+
+def is_wake_phrase(phrase: str, wake_phrases: list[str]) -> bool:
+    p = re.sub(r"[^a-z ]", "", (phrase or "").lower()).strip()
+    return any(p in (w, w + " stop") for w in (re.sub(r"[^a-z ]", "", x.lower()).strip() for x in wake_phrases) if w)
+
+
+def wake_line(phrase: str, conf: float, verdict: str, peak: float, outputs: int, error: str) -> str:
+    """Pure: one Diagnose line about a wake decision (no audio, no transcript beyond the phrase)."""
+    import datetime as _d
+    sound = f"sound out {peak:.3f} on {outputs} output(s)" if not error else f"speaker check off ({error[:60]})"
+    return f"{_d.datetime.now():%H:%M:%S} \"{phrase[:30]}\" {conf:.2f} → {verdict} · {sound}"
 
 
 def wake_accept(phrase: str, conf: float, wake_phrases: list[str], media_playing: bool,
@@ -446,6 +459,8 @@ class WakeListener:  # pragma: no cover - Windows
         from .audiometer import OutputMeter
         self.meter = OutputMeter()
         self.ignored = 0  # phrases dropped (video playing / unclear); Diagnose shows it
+        from collections import deque
+        self.recent: deque = deque(maxlen=8)  # 0.10.1: last wake decisions, for Diagnose
 
     def start(self) -> None:
         clean = [re.sub(r"[^a-z ]", "", p.lower()).strip() for p in self.phrases]
@@ -473,12 +488,20 @@ class WakeListener:  # pragma: no cover - Windows
                 self.on_error(line[5:].strip())
             elif line.startswith("HEARD "):
                 phrase, c, wav = parse_heard(line)
-                if not wake_accept(phrase, c, self.phrases, self.meter.playing(), self.min_conf):
+                playing = self.meter.playing()
+                need = self.min_conf if self.meter.reliable() else max(self.min_conf, WAKE_STRICT_CONF)
+                if not wake_accept(phrase, c, self.phrases, playing, need):
                     self.ignored += 1
+                    verdict = "ignored: sound playing" if playing and c >= need else "ignored: not clear"
                 elif not voice_gate(phrase, wav, self.voice_check):
                     self.not_his_voice += 1
+                    verdict = "ignored: not your voice"
                 else:
+                    verdict = "woke"
                     self.on_heard(phrase.strip().lower())
+                if is_wake_phrase(phrase, self.phrases):
+                    self.recent.append(wake_line(phrase, c, verdict, self.meter.recent_peak(), self.meter.outputs,
+                                                 self.meter.error))
         if p.poll() not in (None, 0):
             self.on_error("wake listener band ho gaya")
 
