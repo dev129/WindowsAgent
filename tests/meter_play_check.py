@@ -4,6 +4,7 @@ Plays a loud and a very quiet sound through the default output and checks Rovy's
 "playing" both times, that a "hi rovy" heard meanwhile is ignored, and that after the sound stops the
 meter goes quiet again and "hi rovy" wakes Rovy."""
 import io
+import json
 import math
 import struct
 import sys
@@ -58,7 +59,7 @@ def main() -> int:
         time.sleep(5)
     res["after_playing"] = m.playing()
     m.stop()
-    print("METER PLAY", res, flush=True)
+    print("METER PLAY", json.dumps(res), flush=True)
     assert res["reliable"] and res["outputs"] >= 1, res
     assert not res["quiet_room_playing"] and res["quiet_room_wake"][0] == "hi rovy", res
     assert res["loud_playing"] and res["quiet_playing"], res
