@@ -1,6 +1,7 @@
 """What one read of the target window looks like. Pure Python (no Windows imports)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -202,6 +203,22 @@ LIST_RUN_MAX = 40     # longest run of list rows kept as is
 TEXT_LABEL_MAX = 80   # plain Text gets a shorter label than buttons/fields
 
 
+CONTAINERS = {"Pane", "Group", "Window", "ToolBar", "Tab", "Tree", "List", "StatusBar", "MenuBar", "Header", "Table",
+              "DataGrid", "Custom", "Document", "TitleBar", "AppBar", "SemanticZoom"}
+WINDOW_VERBS = re.compile(r"^(Minimi[sz]e|Maximi[sz]e|Restore(?: Down)?|Close)(?: (.+))?$")
+
+
+def _window_button(name: str, title: str) -> bool:
+    m = WINDOW_VERBS.match(name.strip())
+    return bool(m) and (not m.group(2) or m.group(2).lower() in (title or "").lower())
+
+
+def _short_url(u: str) -> str:
+    u = re.sub(r"^https?://(?:www\.)?", "", u.strip())
+    u = u.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    return u if len(u) <= 60 else u[:57] + "…"
+
+
 def _off_window(screen: "Screen", e: UiElement) -> bool:
     l, t, r, b = e.rect
     wl, wt, wr, wb = screen.rect
@@ -217,8 +234,22 @@ def compact_lines(screen: "Screen", items: list[tuple[UiElement, str]]) -> tuple
     seen_plain: set[tuple[str, str, str]] = set()
     interactive = [e for e, _ in items if e.ctype in INTERACTIVE]
     run_kind, run_len, run_cut = "", 0, 0
+    wl, wt, wr, wb = screen.rect
     for e, line in items:
         keep_always = e.focused or e.editable or e.ctype in INTERACTIVE
+        # named frames (Pane "System32", Group "View Modes", ToolBar "App bar"): nothing to act on, the items
+        # inside are listed anyway (measured on real Explorer/Settings/Edge in CI)
+        if e.ctype in CONTAINERS and not e.focused and not (e.patterns & {"invoke", "toggle", "selection_item", "value"}):
+            dropped += 1
+            continue
+        # the window's own Minimize/Maximize/Restore/Close buttons: window_action does these
+        if e.ctype == "Button" and e.rect[1] - wt < 45 and _window_button(e.name or "", screen.title):
+            dropped += 1
+            continue
+        if e.ctype == "Link" and e.value and e.value != e.name:
+            short = _short_url(e.value)
+            if short != e.value:
+                line = line.replace(f'value="{safety.mask_secrets(e.value)[:MAX_VALUE]}"', f'value="{safety.mask_secrets(short)}"', 1)
         if not keep_always and _off_window(screen, e):
             dropped += 1
             continue

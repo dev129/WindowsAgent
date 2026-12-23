@@ -145,3 +145,13 @@ def test_prompt_has_the_1_0_work_rules():
 def test_0_12_sees_1_0_as_newer():
     from windowsagent import updater
     assert updater._v("1.0.0") > updater._v("0.12.0") > updater._v("0.11.0")
+
+
+def test_real_window_clutter_is_left_out():
+    s = screen(el(1, "Pane", "System32", rect=(0, 0, 1600, 900)), el(2, "Group", "View Modes", rect=(10, 800, 200, 820)),
+               el(3, "Button", "Minimize Settings", rect=(1400, 2, 1440, 30)), el(4, "Button", "Close tab", rect=(300, 2, 330, 30)),
+               el(5, "Link", "Homepage", value="https://github.com/explore?ref=top#x", rect=(10, 100, 80, 120)),
+               el(6, "Document", "Page", focused=True, rect=(0, 80, 1600, 900)), title="Settings")
+    t = s.to_prompt_text()
+    assert "Pane" not in t and "View Modes" not in t and "Minimize" not in t
+    assert '"Close tab"' in t and 'value="github.com/explore"' in t and "[6] Document" in t
