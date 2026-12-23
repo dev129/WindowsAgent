@@ -28,6 +28,7 @@ from . import instant as I
 from . import live as L, tools as T, ui_theme as UT, updater, voice as V, winapi as W, wsclient
 from .agent import AgentLoop
 from .app09 import App09
+from .app100 import App100
 from .gcal import CalendarClient, CalendarError, GoogleAuth, read_client_file
 from .config import DEFAULT_MODELS, EFFORTS, LANGUAGES, NEEDS_KEY, PROVIDERS, Settings, app_dir
 from .interrupt import InterruptWatcher
@@ -815,7 +816,7 @@ class OverlayProxy:
             wx.CallAfter(self.app.overlay.clear)
 
 
-class AgentApp(wx.App, App09):
+class AgentApp(wx.App, App09, App100):
     def OnInit(self):
         from .uia import WindowsDevice  # Windows only
         self.settings = Settings()
@@ -926,6 +927,7 @@ class AgentApp(wx.App, App09):
         except Exception:  # noqa: BLE001 - no tray: closing the window still keeps Friday running
             self.tray = None
         self.init09()  # before any window opens or anything logs (0.9 restart test)
+        self.init100()  # 1.0: lessons, known topics, phone approvals, meeting brief, voice typing
         self.instant.weather = self.weather_reply  # 0.9: "aaj ka mausam" answers right here
         self.instant.brief = self.brief_text
         self.fg_timer = wx.Timer()
@@ -1873,7 +1875,9 @@ class AgentApp(wx.App, App09):
                 "autostart": AS.is_on(), "cal_status": self.cal_status(), "mcp_status": self.mcp_summary(),
                 "version": VERSION, "update_note": (self.tray.update_note if self.tray else "") or f"Now {VERSION}",
                 "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows(),
-                "diag_report": self.last_report, "timing": self.timing_text()}
+                "diag_report": self.last_report, "timing": self.timing_text(),
+                "lessons": self.lessons.as_text() if getattr(self, "lessons", None) else "",
+                "mcp_findings": [f.line() for f in getattr(self.mcp, "findings", [])]}
 
     def save_settings(self, values: dict):
         old_ontop = self.settings.always_on_top
@@ -1974,7 +1978,7 @@ class AgentApp(wx.App, App09):
                 return
             folder = ""
             if MCP_PRESETS[key].get("needs_folder"):
-                d = wx.DirDialog(win, "Kaunsa folder share karna hai? (sirf yahi folder padh/likh payega)",
+                d = wx.DirDialog(win, MCP_PRESETS[key].get("folder_prompt") or "Kaunsa folder share karna hai? (sirf yahi folder padh/likh payega)",
                                  defaultPath=os.path.expanduser("~\\Documents"))
                 if d.ShowModal() != wx.ID_OK:
                     return
@@ -1982,6 +1986,18 @@ class AgentApp(wx.App, App09):
             name = add_preset(self.mcp.path, key, folder)
             win.status("mcp_status", f"\"{name}\" added. Starting it…")
             self.settings_action("mcp_reload", values, win)
+        elif aid == "lessons_clear":
+            self.lessons.clear()
+            win.status("lessons_status", "No lessons yet.")
+        elif aid == "phone_test":
+            say("Phone pe ek test card bhej raha hoon (50 second tak)…")
+
+            def work():
+                a = self.phone.ask("Test from Friday: kya yeh card dikh raha hai?")
+                msg = (f"Phone ne jawab diya: {a} ✓" if a else
+                       "Phone se jawab nahi aaya. " + (self.phone.last_error or "PhoneBox chal raha hai? Ask on the phone on hai?"))
+                wx.CallAfter(lambda: win and win.status("phone_status", msg))
+            threading.Thread(target=work, name="phone-test", daemon=True).start()
         elif aid == "node_check":
             v = node_version()
             say(f"Node.js {v} found ✓ MCP servers can run." if v else

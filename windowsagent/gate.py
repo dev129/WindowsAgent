@@ -24,11 +24,15 @@ class UserGate:
         self._answer: str | None = None
         self._text: str | None = None
         self.waiting: str | None = None  # current wait kind, for the UI
+        # 1.0: a second way to answer an ordinary Allow card (PhoneBox on his phone). Returns "allow", "deny"
+        # or None. Never used for admin cards: those need a click on the laptop and Windows' prompt.
+        self.phone: Callable[[str], str | None] | None = None
 
     def _wait(self, kind: str, message: str, soft: bool, timeout: float, allowed: set[str]) -> tuple[str, str | None]:
         with self._cv:
             self._answer, self._text = None, None
             self.waiting = kind
+            self.gen = getattr(self, "gen", 0) + 1
         self.on_wait(kind, message, soft)
         try:
             with self._cv:
@@ -47,6 +51,17 @@ class UserGate:
 
     def confirm(self, what: str, kind: str = "confirm") -> str:
         kind = "admin" if kind == "admin" else "confirm"
+        if kind == "confirm" and self.phone is not None:
+            phone, gen = self.phone, getattr(self, "gen", 0) + 1  # the wait that starts just below
+
+            def from_phone():
+                a = phone(what)
+                if a in (ALLOW, DENY):
+                    with self._cv:  # only the same card: never a later one
+                        if self.waiting == "confirm" and self.gen == gen:
+                            self._answer, self._text = a, None
+                            self._cv.notify_all()
+            threading.Timer(0.3, from_phone).start()
         ans = self._wait(kind, what, False, CONFIRM_TIMEOUT, {ALLOW, DENY})[0]
         return DENY if ans == TIMEOUT else ans
 

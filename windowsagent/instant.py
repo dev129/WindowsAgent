@@ -209,6 +209,22 @@ def _max(m):
     return InstantAction("layout", {"kind": "maximize", "names": [name]}) if _app_ok(name) else None
 
 
+@rule(r"(?:ye|yeh|yah|ye sab) (?:mujhe |main |mai )?pata hai[:\- ]+(.+)|(?:mujhe|main|mai) (.+?) (?:pata hai|aata hai|jaanta hu|janta hu|jaanta hoon|janta hoon)|"
+      r"i (?:already )?know (.+?)(?: well| already)?|(?:skip|no need to explain) (?:the )?basics(?: of)? (.+)")
+def _known(m):  # 1.0: "mujhe python aata hai" -> a topic he already knows
+    topic = next((g for g in m.groups() if g), "").strip(" .!?")
+    topic = re.sub(r"^(?:ki |ke |ka |that |about )", "", topic)
+    if not topic or len(topic) > 40 or re.search(r"\b(kya|kaise|kab|kahan|kyun|kaun|what|how|where|when|why)\b", topic):
+        return None
+    return InstantAction("known_add", {"topic": topic})
+
+
+@rule(r"(?:mera |my )?phone (?:ki )?(?:screen )?(?:dikhao|dikha do|laptop pe dikhao|mirror karo|mirror)|"
+      r"(?:mirror|show) (?:my )?phone(?: screen)?(?: on (?:the )?laptop)?|scrcpy(?: kholo| chalao| open)?")
+def _phone_mirror(m):  # 1.0: scrcpy (Apache-2.0) shows the phone's screen on the laptop
+    return InstantAction("phone_mirror", {})
+
+
 @rule(r"(?:yaad rakhna|yaad rakho|yaad rakh lo|remember(?: that)?)\s*[:\-]?\s+(.+)|(.+?)\s+yaad rakh(?:na|o|lo)(?: ki)?")
 def _remember(m):
     note = (m.group(1) or m.group(2)).strip()
@@ -474,6 +490,7 @@ class InstantRunner:
         self.calendar, self.confirm = calendar, confirm
         self.weather: Callable[[], str] | None = None  # 0.9 (set by the app)
         self.brief: Callable[[], str] | None = None
+        self.hooks: dict[str, Callable[[dict], str | None]] = {}  # 1.0: actions the app answers (known_add, phone_mirror)
         self.sleep, self.clock = sleep, clock
         self.last_scroll = ""
         self.last_repeat: tuple[InstantAction, float] | None = None  # 0.10: "again" / "thoda aur"
@@ -518,6 +535,8 @@ class InstantRunner:
 
     def _run1(self, a: InstantAction) -> str | None:
         k, g = a.kind, a.args
+        if k in self.hooks:
+            return self.hooks[k](g)
         if k == "weather":
             return self.weather() if self.weather else None
         if k == "brief":

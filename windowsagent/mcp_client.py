@@ -33,7 +33,7 @@ from typing import Callable
 from . import safety
 
 PROTOCOL = "2025-06-18"
-CLIENT_INFO = {"name": "Friday", "version": "0.8.0"}
+CLIENT_INFO = {"name": "Friday", "version": "1.0.0"}
 MAX_RESULT = 8000
 MAX_TOOLS = 60  # keeps the request small for the model
 
@@ -314,6 +314,11 @@ MCP_PRESETS = {
                "entry": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"]}},
     "browser": {"label": "Browser (Playwright)",
                 "entry": {"command": "npx", "args": ["-y", "@playwright/mcp@latest"]}},
+    # 1.0: Google's own Workspace server (gemini-cli-extensions/workspace, Apache-2.0). He clones and builds it
+    # himself (git clone + npm install), then picks that folder; Google's sign-in opens in his browser.
+    "workspace": {"label": "Google Workspace: Gmail, Drive, Docs (folder you set up)", "needs_folder": True, "folder_is_cwd": True,
+                  "folder_prompt": "Google Workspace server ka folder chuno (jahan git clone + npm install kiya)",
+                  "entry": {"command": "node", "args": ["scripts\\start.js"], "startup_timeout": 180}},
 }
 
 
@@ -331,7 +336,10 @@ def add_preset(path: Path, key: str, folder: str = "") -> str:
     if p.get("needs_folder"):
         if not folder:
             raise ValueError("pick a folder")
-        entry["args"].append(folder)
+        if p.get("folder_is_cwd"):
+            entry["cwd"] = folder
+        else:
+            entry["args"].append(folder)
     if isinstance(servers.get(key), dict) and servers[key].get("disabled"):
         del servers[key]  # the disabled example from the template
     name, n = key, 2
@@ -373,6 +381,7 @@ class McpHub:
         self._by_model: dict[str, McpTool] = {}
         self._lock = threading.Lock()
         self.started = False
+        self.findings: list = []
 
     def start(self) -> None:
         """Starts every enabled server (call from a background thread). Errors are logged, not raised."""
@@ -394,8 +403,15 @@ class McpHub:
                     self.log("error", f"MCP server '{name}' nahi chala: {e}")
                 self.servers[name] = srv
             self._by_model = {}
+            from . import mcpscan  # 1.0: check every tool before Friday may use it
+            self.findings = mcpscan.scan([t for srv in self.servers.values() for t in srv.tools])
+            off = mcpscan.blocked(self.findings)
+            for f in self.findings:
+                self.log("error" if f.level == "high" else "system", "MCP check: " + f.line())
             for srv in self.servers.values():
                 for t in srv.tools:
+                    if (t.server, t.name) in off:
+                        continue
                     if len(self._by_model) < MAX_TOOLS:
                         self._by_model[t.model_name] = t
             self.started = True

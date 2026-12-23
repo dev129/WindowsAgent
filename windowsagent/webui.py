@@ -85,6 +85,14 @@ def schema(st, extra: dict) -> list[dict]:
     add("apps", "app_notes", "textarea", "Notes for each app (one per line, App: note)", st.app_notes,
         hint="Excel: dates are DD-MM-YYYY\nChrome: open links in a new tab\nWhatsApp: never send without asking me",
         sub="Up to 10 apps, 5 notes each. A note is sent only while Friday works in that app. No passwords here")
+    add("apps", "known_topics", "textarea", "Topics I already know (Friday skips their basics)", st.known_topics,
+        hint="Python\nGit\nLinux", sub="One per line, up to 40. You can also say \"I already know Docker\". No passwords here")
+    add("apps", "lessons_status", "status", "Lessons Friday learnt from failed steps", extra.get("lessons") or "No lessons yet.")
+    add("apps", "buttons_lessons", "buttons", "", None, buttons=[{"id": "lessons_clear", "label": "Forget the lessons", "danger": True}])
+    add("apps", "voice_typing", "bool", "Voice typing: Ctrl+Alt+V, speak, and it types where the cursor is", st.voice_typing,
+        sub="Gemini turns your speech into text. Never in password, OTP, PIN or card boxes")
+    add("apps", "meeting_brief_min", "number", "Meeting brief: minutes before each meeting (0 = off)", st.meeting_brief_min, min=0, max=60,
+        sub="Title, time, place, people and agenda from Google Calendar; related mail subjects if the Google Workspace MCP is added")
     add("apps", "timing_status", "status", "Speed (last 10 AI tasks)", extra.get("timing", "") or "No AI tasks timed yet.")
     add("apps", "note_apps", "info", "", "Say \"again\", \"phir se\" or \"thoda aur\" within 30 seconds to repeat a "
         "quick command: scroll, volume, next/previous song, zoom, back, next tab.")
@@ -165,6 +173,17 @@ def schema(st, extra: dict) -> list[dict]:
     add("mcp", "note_mcp", "info", "", "Files: only the folder you choose · Memory: a notes graph · Browser: its own browser "
         "(about 150 MB the first time). Needs Node.js; each server uses about 115 MB of RAM. Any tool that isn't "
         "read-only asks you to Allow every call.")
+
+    if extra.get("mcp_findings"):
+        add("mcp", "mcp_check", "status", "Safety check of MCP tools", "\n".join(extra["mcp_findings"]))
+
+    # Phone (1.0)
+    add("system", "phonebox_on", "bool", "Answer Allow cards from my phone too (PhoneBox)", st.phonebox_on,
+        sub="Needs PhoneBox on this laptop with \"Ask on the phone\" and MCP questions on, and the phone paired. Admin steps "
+            "(delete, commands) still need a click here and Windows' prompt")
+    add("system", "phonebox_url", "text", "PhoneBox address", st.phonebox_url)
+    add("system", "phone_status", "status", "Phone", "")
+    add("system", "buttons_phone", "buttons", "", None, buttons=[{"id": "phone_test", "label": "Send a test card to my phone"}])
 
     # System access
     add("system", "system_tools", "bool", "Let Friday delete files and run commands", st.system_tools,
@@ -247,18 +266,20 @@ def apply(st, values: dict) -> dict:
     simple = {"ollama_url": str, "effort": str, "extra_hard_sites": None, "wake_phrases": None, "reply_language": str,
               "voice_model": str, "tts_model": str, "tts_voice": str, "voice_engine": str, "live_model": str, "speed": str,
               "custom_instructions": str, "nvidia_model": str, "backup_model": str, "weather_city": str,
-              "user_name": str, "voiceid_strict": str, "act_mode": str, "app_notes": None}
+              "user_name": str, "voiceid_strict": str, "act_mode": str, "app_notes": None,
+              "known_topics": None, "phonebox_url": str}
     attr = {"extra_hard_sites": "extra_hard_sites_text", "wake_phrases": "wake_phrases_text"}
     for key in simple:
         if key in v:
             setattr(st, attr.get(key, key), str(v[key] if v[key] is not None else ""))
     for key, default in (("num_ctx", st.num_ctx), ("max_steps", st.max_steps), ("checkpoint_steps", st.checkpoint_steps),
-                         ("follow_up_s", st.follow_up_s)):
+                         ("follow_up_s", st.follow_up_s), ("meeting_brief_min", st.meeting_brief_min)):
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",
                 "system_tools", "screen_read", "safe_drawing", "plain_answers", "mask_secrets", "backup_chain",
-                "brief_speak", "telegram_on", "voiceid_on", "home_view", "mini_orb", "ai_cursor", "guide_auto"):
+                "brief_speak", "telegram_on", "voiceid_on", "home_view", "mini_orb", "ai_cursor", "guide_auto",
+                "voice_typing", "phonebox_on"):
         if key in v:
             setattr(st, key, bool(v[key]))
     before = (st.ui_style, st.theme, st.glass_alpha, st.accent, st.fast_on_battery, st.edge_glow)
