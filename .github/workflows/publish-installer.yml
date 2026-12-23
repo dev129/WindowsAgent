@@ -39,7 +39,7 @@ jobs:
         run: |
           python build/winget_manifest.py --version $env:VER --sha256 $env:SHA --out build/winget/manifests
           $dir = "build\winget\manifests\d\Dev129\Friday\$env:VER"
-          if (Get-Command winget -ErrorAction SilentlyContinue) { winget validate --manifest $dir; if ($LASTEXITCODE) { exit 1 } }
+          if (Get-Command winget -ErrorAction SilentlyContinue) { $o = winget validate --manifest $dir | Out-String; $o; if ($LASTEXITCODE -and $o -notmatch "validation succeeded") { exit 1 } }  # an older winget on the runner only warns about the newer schema header
           pip install -q jsonschema pyyaml
           python build/winget_check.py $dir; if ($LASTEXITCODE) { exit 1 }
           Get-Content "$dir\*.yaml"
