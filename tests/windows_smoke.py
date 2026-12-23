@@ -104,6 +104,8 @@ def screen_size_check():
         full = len("\n".join(s._line(e) for e in s.elements))
         total_full, total_short = total_full + full, total_short + short
         print(f"SCREEN_TEXT {s.app_label}: elements={len(s.elements)} full={full} short={short}")
+        for ln in s.to_prompt_text().splitlines()[:25]:
+            print("SCREEN_LINE", ln[:160])
     if total_full:
         print(f"SCREEN_TEXT saved {100 - round(100 * total_short / total_full)}% of characters")
 
