@@ -43,6 +43,9 @@ else:
     print("AFTER", json.dumps(res))
     assert res["version"] not in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1", "0.11.0", "0.12.0") and res["name"] == "Friday"
     # 0.12: settings copied to %APPDATA%\\Friday; "friday" wakes it, the old words still work
-    assert d.name == "Friday" and res["key_same"] and res["voice_on"] and res["wake"] == "friday, hi rovy, hey rovy, ok rovy"
+    # a laptop that started on 0.12 (only %APPDATA%\\Friday, fresh wake words) keeps just "friday"
+    started_as_friday = not (d.parent / "Rovy").is_dir() and not (d.parent / "WindowsAgent").is_dir()
+    want = "friday" if started_as_friday else "friday, hi rovy, hey rovy, ok rovy"
+    assert d.name == "Friday" and res["key_same"] and res["voice_on"] and res["wake"] == want, (res["wake"], want)
     assert res["webview2"]
     print("UPGRADE CHECK OK")
