@@ -83,7 +83,10 @@ def screen_size_check():
     from windowsagent import screen as S
     from windowsagent.uia import WindowsDevice
     total_full = total_short = 0
-    for cmd, wait in ((["explorer.exe", r"C:\Windows\System32"], 6), (["cmd", "/c", "start", "ms-settings:"], 8)):
+    edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+    for cmd, wait in ((["explorer.exe", r"C:\Windows\System32"], 6), (["cmd", "/c", "start", "ms-settings:"], 8),
+                      ([edge, "--no-first-run", "https://en.wikipedia.org/wiki/Artificial_intelligence"], 12),
+                      ([edge, "--no-first-run", "https://github.com/trending"], 12)):
         subprocess.Popen(cmd)
         time.sleep(wait)
         box = {}
