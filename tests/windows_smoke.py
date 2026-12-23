@@ -89,9 +89,9 @@ def screen_size_check():
         box = {}
 
         def run():
-            import comtypes
-            comtypes.CoInitialize()
-            box["s"] = WindowsDevice().snapshot()
+            d = WindowsDevice()
+            d.thread_init()
+            box["s"] = d.snapshot()
         t = threading.Thread(target=run)
         t.start()
         t.join(60)
