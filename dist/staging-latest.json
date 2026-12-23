@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "requires": [
+    "sounddevice"
+  ],
+  "app_zip": "https://raw.githubusercontent.com/dev129/open-friday/3879d1d/dist/Friday-app-1.0.0.zip",
+  "sha256": "53e7e19eb3caf593ec102a3e0198246a124169d9612d178a116da28d10b44006",
+  "portable_zip": "https://raw.githubusercontent.com/dev129/open-friday/3879d1d/dist/Friday-1.0.0-portable.zip",
+  "portable_sha256": "d6d1008aad8d3073d0ca817e5f6493338b7cb8aa4e17cd4c68f622a85b48af06"
+}
