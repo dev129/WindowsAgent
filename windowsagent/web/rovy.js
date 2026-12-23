@@ -525,7 +525,7 @@ function homeClock() {
 function setOrb(o) {
   setMood(o.mode);
   buddyMood(OB, MOODS[o.mode] || "idle");
-  $("ostate").textContent = o.state || STATE_WORD[o.mode] || "ROVY";
+  $("ostate").textContent = o.state || STATE_WORD[o.mode] || "FRIDAY";
   $("otext").textContent = o.text || "";
   $("orb").classList.toggle("talk", !!o.text);
 }
