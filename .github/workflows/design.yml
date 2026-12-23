@@ -1,6 +1,7 @@
 name: design
 on:
   push:
+    branches: [main]
     paths: ["design/**", "tests/ui_probe.py", "tests/ui_probe2.py", ".github/workflows/design.yml"]
   workflow_dispatch:
 jobs:

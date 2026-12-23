@@ -2,10 +2,21 @@ name: restart
 # His real path: an older Rovy in the tray updates itself, restarts, then he clicks Rovy in the Start menu.
 on:
   push:
+    branches: [main]
     paths: ["tests/restart_check.py", ".github/workflows/restart.yml", "dist/latest.json", "dist/staging-latest.json"]
   workflow_dispatch:
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.g.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: python3 build/ci_gate.py update
   after-update:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false

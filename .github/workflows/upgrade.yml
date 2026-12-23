@@ -2,10 +2,21 @@ name: upgrade
 # Real older portable apps (0.5.0, and 0.6.0 = what the laptop has now) update themselves to the published version.
 on:
   push:
+    branches: [main]
     paths: ["dist/latest.json", "dist/staging-latest.json", "tests/upgrade_check.py", ".github/workflows/upgrade.yml"]
   workflow_dispatch:
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.g.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: python3 build/ci_gate.py update
   upgrade:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false

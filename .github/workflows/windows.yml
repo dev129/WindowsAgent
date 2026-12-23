@@ -1,6 +1,7 @@
 name: windows
 on:
   push:
+    branches: [main]
     paths-ignore: ["design/**", "tests/ui_probe.py", "tests/ui_probe2.py", ".github/workflows/design.yml", "dist/**", "tests/upgrade_check.py", ".github/workflows/upgrade.yml", "build/rovy.iss", "build/winget_manifest.py", "build/winget_check.py", ".github/workflows/installer.yml"]
   workflow_dispatch:
 jobs:

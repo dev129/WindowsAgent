@@ -1,6 +1,7 @@
 name: audio
 on:
   push:
+    branches: [main]
     paths: ["windowsagent/audiometer.py", "windowsagent/voice.py", "tests/meter_play_check.py", ".github/workflows/audio.yml"]
   workflow_dispatch:
 jobs:

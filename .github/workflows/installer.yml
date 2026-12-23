@@ -3,10 +3,21 @@ name: installer
 # validates the winget manifests, uninstalls. Publishes nothing.
 on:
   push:
+    branches: [main]
     paths: ["build/rovy.iss", "build/winget_manifest.py", "build/winget_check.py", "dist/Friday-*-portable.zip", ".github/workflows/installer.yml"]
   workflow_dispatch:
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.g.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: python3 build/ci_gate.py installer
   installer:
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
