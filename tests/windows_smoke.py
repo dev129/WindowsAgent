@@ -73,7 +73,39 @@ def main():
     live_tls_check()
     overlay_check()
     grid_check()
+    screen_size_check()
     print("SMOKE OK")
+
+
+def screen_size_check():
+    """1.0: how much shorter the screen text is on real windows (File Explorer on System32, Settings)."""
+    import subprocess
+    from windowsagent import screen as S
+    from windowsagent.uia import WindowsDevice
+    total_full = total_short = 0
+    for cmd, wait in ((["explorer.exe", r"C:\Windows\System32"], 6), (["cmd", "/c", "start", "ms-settings:"], 8)):
+        subprocess.Popen(cmd)
+        time.sleep(wait)
+        box = {}
+
+        def run():
+            import comtypes
+            comtypes.CoInitialize()
+            box["s"] = WindowsDevice().snapshot()
+        t = threading.Thread(target=run)
+        t.start()
+        t.join(60)
+        s = box.get("s")
+        if s is None:
+            print("SCREEN_TEXT", cmd[-1], "no window")
+            continue
+        s.finalize()
+        short = len(s.to_prompt_text())
+        full = len("\n".join(s._line(e) for e in s.elements))
+        total_full, total_short = total_full + full, total_short + short
+        print(f"SCREEN_TEXT {s.app_label}: elements={len(s.elements)} full={full} short={short}")
+    if total_full:
+        print(f"SCREEN_TEXT saved {100 - round(100 * total_short / total_full)}% of characters")
 
 
 def live_tls_check():
