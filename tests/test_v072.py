@@ -1,4 +1,4 @@
-"""Rovy 0.7.2: the real reason instead of a bare "Ruk gaya", crash records, the check-up, Gmail skill."""
+"""Friday 0.7.2: the real reason instead of a bare "Ruk gaya", crash records, the check-up, Gmail skill."""
 from __future__ import annotations
 
 import json
@@ -87,7 +87,7 @@ def test_mask_hides_secrets_keeps_words():
 def test_run_flag_cycle(tmp_path):
     assert D.mark_running(tmp_path, "0.7.2") == ""
     D.mark_task(tmp_path, f"mail check karo {FAKE_KEY}")
-    # Rovy vanished: no clean exit. Next start says so, and errors.log has it.
+    # Friday vanished: no clean exit. Next start says so, and errors.log has it.
     note = D.mark_running(tmp_path, "0.7.2")
     assert "closed without quitting" in note and "mail check karo" in note and FAKE_KEY not in note
     assert "Previous run ended suddenly" in (tmp_path / "errors.log").read_text("utf-8")
@@ -104,7 +104,7 @@ def test_thread_errors_written(tmp_path):
         th.join()
         text = (tmp_path / "errors.log").read_text("utf-8")
         assert "thread 'agent'" in text and "ZeroDivisionError" in text
-        assert "--- Rovy 0.7.2 started" in (tmp_path / "crash-native.log").read_text("utf-8")
+        assert "--- Friday 0.7.2 started" in (tmp_path / "crash-native.log").read_text("utf-8")
     finally:
         import faulthandler
         faulthandler.disable()
@@ -113,9 +113,9 @@ def test_thread_errors_written(tmp_path):
 
 def test_native_crash_seen(tmp_path):
     (tmp_path / "crash-native.log").write_text(
-        "\n--- Rovy 0.7.1 started 2026-12-20 11:00:00 ---\nWindows fatal exception: access violation\n\n"
+        "\n--- Friday 0.7.1 started 2026-12-20 11:00:00 ---\nWindows fatal exception: access violation\n\n"
         "Current thread 0x1 (most recent call first):\n  File \"uia.py\", line 160 in _snapshot\n"
-        "\n--- Rovy 0.7.2 started 2026-12-20 11:05:00 ---\n", "utf-8")
+        "\n--- Friday 0.7.2 started 2026-12-20 11:05:00 ---\n", "utf-8")
     t = D.native_crash_seen(tmp_path)
     assert "access violation" in t and "uia.py" in t
 
@@ -159,7 +159,7 @@ def test_run_and_report(tmp_path):
                 screen_read=True, folder=tmp_path, last_task="mail check karo",
                 last_reason="Stopped: you moved the mouse, so I let go.",
                 recent=[f"11:02 error: Gemini API error 429 key={FAKE_KEY}"],
-                previous_run="Rovy 0.7.1 closed without quitting (started 11:00)")
+                previous_run="Friday 0.7.1 closed without quitting (started 11:00)")
     checks = D.run(env)
     names = {c.name: c for c in checks}
     assert names["Internet"].status == D.OK
@@ -170,7 +170,7 @@ def test_run_and_report(tmp_path):
     assert "moved the mouse" in names["Last task"].detail
     assert names["Last run"].status == D.FAIL
     text = D.report(env, checks)
-    assert text.startswith("Rovy check-up")
+    assert text.startswith("Friday check-up")
     assert FAKE_KEY not in text
     assert "webui-error.log" in text and "ValueError" in text
     assert "never in this report" in text
@@ -194,7 +194,7 @@ def test_mcp_failure_explained(tmp_path):
 
 
 def test_diagnose_phrases():
-    for t in ("kya dikkat hai", "Kya dikkat hai?", "diagnose", "Rovy, check-up", "dikkat kya hai", "what's wrong"):
+    for t in ("kya dikkat hai", "Kya dikkat hai?", "diagnose", "Friday, check-up", "dikkat kya hai", "what's wrong"):
         assert D.is_diagnose_ask(t), t
     for t in ("mail check karo", "diagnose why my wifi is slow and fix it", "kya dikkat hai mere code mein"):
         assert not D.is_diagnose_ask(t), t
@@ -234,7 +234,7 @@ def test_wake_accept():
     assert wake_accept("hi rovy", 0.9, w, media_playing=False)
     assert not wake_accept("hi rovy", 0.6, w, media_playing=False)  # 0.55 used to pass
     assert not wake_accept("hi rovy", 0.95, w, media_playing=True)  # a video is playing
-    assert wake_accept("hi rovy stop", 0.9, w, media_playing=True)  # stop works while Rovy talks
+    assert wake_accept("hi rovy stop", 0.9, w, media_playing=True)  # stop works while Friday talks
     assert not wake_accept("rolling", 0.99, w, media_playing=False)  # a decoy never wakes
     assert WAKE_MIN_CONF >= 0.75 and "hi rovy" not in DECOYS and len(DECOYS) > 30
 
@@ -276,7 +276,7 @@ def test_page_compact_pill_and_ping():
     js, css = (web / "rovy.js").read_text("utf-8"), (web / "rovy.css").read_text("utf-8")
     assert 'case "ping": send({ a: "pong" })' in js and 'toggle("compact"' in js
     assert "body.compact .ph { flex-direction: column" in css and "max-height: 170px" in css
-    assert 'mood === "talking"' in js and "b.mouth" in js  # the mouth opens and closes while Rovy speaks
+    assert 'mood === "talking"' in js and "b.mouth" in js  # the mouth opens and closes while Friday speaks
 
 
 def test_pill_has_close_button():
@@ -288,6 +288,6 @@ def test_pill_has_close_button():
 
 def test_background_messages_do_not_pop_rovy():
     src = (Path(__file__).resolve().parents[1] / "windowsagent" / "gui.py").read_text("utf-8")
-    assert "if self.user_turn():" in src  # errors show only while he is using Rovy
+    assert "if self.user_turn():" in src  # errors show only while he is using Friday
     assert 'wx.CallAfter(self.note_recent, "system", t)' in src  # the speaker's notes never replace an answer
     assert "and not self.pill.answer:" in src

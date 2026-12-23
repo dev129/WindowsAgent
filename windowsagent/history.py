@@ -1,6 +1,6 @@
-"""History (0.7.0): what he asked Rovy and what came of it, newest first, shown in Settings > History.
+"""History (0.7.0): what he asked Friday and what came of it, newest first, shown in Settings > History.
 There is no chat panel any more, so this is where an older answer can be read again.
-Kept in %APPDATA%\\Rovy\\history.json, last MAX items; secrets are masked before saving."""
+Kept in %APPDATA%\\Friday\\history.json, last MAX items; secrets are masked before saving."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -11,7 +11,7 @@ from pathlib import Path
 from . import safety
 
 MAX = 200
-VIA = {"bar": "type bar", "voice": '"Hi Rovy"', "admin": "admin", "reminder": "reminder", "tray": "tray"}
+VIA = {"bar": "type bar", "voice": '"Friday"', "admin": "admin", "reminder": "reminder", "tray": "tray"}
 
 
 class HistoryStore:

@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Rovy</title>
+<html><head><meta charset="utf-8"><title>Friday</title>
 <link rel="stylesheet" href="rovy.css"></head>
 <body class="solid">
 <svg width="0" height="0" style="position:absolute"><symbol id="mic" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></symbol></svg>
@@ -9,15 +9,15 @@
   <div class="ph" id="drag2">
     <div class="buddy" id="porb"></div>
     <div class="wave" id="wave"></div><div class="spin"></div>
-    <div class="t"><small id="ptitle">Rovy</small><div id="ptext"></div></div>
-    <input id="pin" placeholder="Rovy se kuch bhi kaho…" autocomplete="off" spellcheck="false">
+    <div class="t"><small id="ptitle">Friday</small><div id="ptext"></div></div>
+    <input id="pin" placeholder="Friday se kuch bhi kaho…" autocomplete="off" spellcheck="false">
     <span class="kbd" id="kenter">Enter</span><span class="kbd" id="kesc">Esc</span>
     <div class="btime" id="btime"></div>
     <button class="btn stop" id="pstop">■ Stop</button>
     <button class="icon pclose" id="pclose" title="Close (Esc)">✕</button>
   </div>
   <div id="rows"></div>
-  <div id="rhint"><span><b>↑↓</b>move <b>Enter</b>open <b>Ctrl+Enter</b>folder</span><span><b>Tab</b>ask Rovy <b>Esc</b>close</span></div>
+  <div id="rhint"><span><b>↑↓</b>move <b>Enter</b>open <b>Ctrl+Enter</b>folder</span><span><b>Tab</b>ask Friday <b>Esc</b>close</span></div>
   <div id="steps"></div>
   <div id="pans"></div>
   <div class="pcard"><div class="q" id="pq"></div><div class="d muted" id="pd"></div><div class="cmd" id="pcmd"></div><div class="row" id="pb"></div></div>
@@ -26,20 +26,20 @@
 <!-- main window = settings -->
 <div id="settings" class="view surface">
   <div class="nav" id="nav">
-    <div class="brand"><div class="buddy small" id="sbuddy"></div><div><b id="hname">Rovy</b><small id="hver" class="muted"></small></div></div>
+    <div class="brand"><div class="buddy small" id="sbuddy"></div><div><b id="hname">Friday</b><small id="hver" class="muted"></small></div></div>
   </div>
   <div class="body">
-    <div class="bhead" id="drag3"><h2 id="stitle">History</h2><button class="icon" id="smin" title="Minimise">–</button><button class="icon" id="sclose" title="Close (Rovy keeps running in the tray)">✕</button></div>
+    <div class="bhead" id="drag3"><h2 id="stitle">History</h2><button class="icon" id="smin" title="Minimise">–</button><button class="icon" id="sclose" title="Close (Friday keeps running in the tray)">✕</button></div>
     <div id="form"></div>
     <div class="foot" id="foot"><button class="btn" id="cancel">Close</button><button class="btn primary" id="save">Save</button></div>
   </div>
 </div>
-<!-- 0.9 calm blue HUD: the main window's Home (tray click). OpenUltron layout, Rovy's blob in the middle -->
+<!-- 0.9 calm blue HUD: the main window's Home (tray click). OpenUltron layout, Friday's blob in the middle -->
 <div id="home" class="view hud">
   <div class="htop" id="drag4">
     <div class="brand2"><b>R O V Y</b><small id="hmode">CALM MODE · ONLINE</small></div>
     <div class="hright"><div class="clock2"><b id="hclock"></b><small id="hdate"></small></div>
-      <button class="hic" id="hset" title="Settings">⚙</button><button class="hic" id="hmin" title="Minimise">–</button><button class="hic" id="hclose" title="Close (Rovy stays in the tray)">✕</button></div>
+      <button class="hic" id="hset" title="Settings">⚙</button><button class="hic" id="hmin" title="Minimise">–</button><button class="hic" id="hclose" title="Close (Friday stays in the tray)">✕</button></div>
   </div>
   <div class="hgrid">
     <div class="pnl" id="htrans"><h4>TRANSCRIPT</h4><div id="hlines"></div></div>
@@ -56,7 +56,7 @@
       <div id="hkv"></div>
     </div>
   </div>
-  <div class="cmd2"><div class="core mini" id="hcmdorb"></div><input id="hin" placeholder='Type karo ya bolo "hi rovy"…' autocomplete="off" spellcheck="false"><button class="btn stop" id="hstop">■ Stop</button><span class="chip2">Enter</span></div>
+  <div class="cmd2"><div class="core mini" id="hcmdorb"></div><input id="hin" placeholder='Type karo ya bolo "friday"…' autocomplete="off" spellcheck="false"><button class="btn stop" id="hstop">■ Stop</button><span class="chip2">Enter</span></div>
 </div>
 
 <!-- 0.9 small corner orb (Settings > Look) -->

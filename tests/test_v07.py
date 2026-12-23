@@ -35,7 +35,7 @@ def test_history_add_update_rows_and_masking(tmp_path):
     rows = HI.rows(HI.HistoryStore(tmp_path), NOW)  # reloads from disk
     assert [r["text"][:8] for r in rows] == ["password", "aaj ka s"]  # newest first
     assert "AIzaSyA1234567890" not in rows[0]["text"]  # keys are masked before saving
-    assert rows[0]["reply"] == "Ho gaya" and rows[0]["badge"] == "Allowed" and rows[0]["via"] == '"Hi Rovy"'
+    assert rows[0]["reply"] == "Ho gaya" and rows[0]["badge"] == "Allowed" and rows[0]["via"] == '"Friday"'
     assert rows[1]["when"] == "Yesterday 11:40 PM" and rows[1]["via"] == "type bar"
     assert a == 1 and b == 2
     h.clear()
@@ -61,10 +61,10 @@ def test_when_label():
 # ---------------------------------------------------------------------- system access: checks
 
 def test_protected_places_are_refused():
-    own = (r"C:\Users\dev\AppData\Roaming\Rovy",)
+    own = (r"C:\Users\dev\AppData\Roaming\Friday",)
     for p in (r"C:", "C:\\", r"C:\Windows", r"C:\Windows\System32\drivers\etc\hosts", r"C:\Program Files\Git\bin\git.exe",
               r"C:\Users\dev", r"C:\Users", r"C:\ProgramData", r"C:\Users\dev\AppData\Roaming",
-              r"C:\Users\dev\AppData\Roaming\Rovy\settings.json", r"c:\program files (x86)\x"):
+              r"C:\Users\dev\AppData\Roaming\Friday\settings.json", r"c:\program files (x86)\x"):
         assert SA.protected_reason(p, ENV, own), p
     for p in (r"C:\Users\dev\Downloads\old.zip", r"C:\Users\dev\Desktop\notes", r"D:\data\x.csv",
               r"C:\Users\dev\AppData\Local\Temp\junk.tmp"):
@@ -220,7 +220,7 @@ def test_agent_windows_no_and_switched_off(tmp_path):
 
 
 def test_agent_refuses_own_and_system_paths(tmp_path):
-    own = tmp_path / "Rovy"
+    own = tmp_path / "Friday"
     own.mkdir()
     (own / "settings.json").write_text("{}")
     calls = [("delete_files", {"paths": [str(own / "settings.json")], "reason": ""}),
@@ -229,7 +229,7 @@ def test_agent_refuses_own_and_system_paths(tmp_path):
     loop.own_dirs = (str(own),)
     loop.running = True
     loop.run_task("settings delete karo", from_current=False)
-    assert waits == [] and "Rovy's own files" in _results(llm)[0]
+    assert waits == [] and "Friday's own files" in _results(llm)[0]
 
 
 def test_tools_have_system_tools_and_prompt():
@@ -253,11 +253,11 @@ def test_gate_admin_kind():
 def test_wake_migration_v6_to_v7(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"schema": 6, "wake_phrases": "hey rovy, ok rovy"}))
     st = C.Settings(tmp_path)
-    assert st.wake_phrases == ["hi rovy", "hey rovy", "ok rovy"]
-    assert json.loads((tmp_path / "settings.json").read_text())["schema"] == 7
+    assert st.wake_phrases == ["friday", "hi rovy", "hey rovy", "ok rovy"]
+    assert json.loads((tmp_path / "settings.json").read_text())["schema"] == 8
     (tmp_path / "settings.json").write_text(json.dumps({"schema": 6, "wake_phrases": "suno rovy", "voice_on": False}))
     st = C.Settings(tmp_path)
-    assert st.wake_phrases == ["suno rovy"] and st.voice_on is False  # his own choices stay
+    assert st.wake_phrases == ["friday", "suno rovy"] and st.voice_on is False  # his own choices stay
     assert (st.edge_glow, st.system_tools) == (True, True)
 
 
@@ -271,8 +271,8 @@ def test_settings_sections_and_header(tmp_path):
     assert {"edge_glow", "system_tools", "voice_on", "wake_phrases"} <= keys and "always_on_top" not in keys
     ch = webui.apply(st, {"edge_glow": False, "system_tools": False})
     assert ch["look"] is True and st.edge_glow is False and st.system_tools is False
-    assert webui.header("0.7.0", "Abhi 0.7.0") == {"name": "Rovy", "version": "v0.7.0", "status": "up to date ✓"}
-    assert webui.header("0.7.0", "✓ Update ho gaya: Rovy 0.6.0 se 0.7.0")["status"] == "just updated ✓"
+    assert webui.header("0.7.0", "Abhi 0.7.0") == {"name": "Friday", "version": "v0.7.0", "status": "up to date ✓"}
+    assert webui.header("0.7.0", "✓ Update ho gaya: Friday 0.6.0 se 0.7.0")["status"] == "just updated ✓"
     assert webui.header("0.7.0", "Now 0.7.0")["status"] == "up to date ✓"
     about = " ".join(str(x["value"]) for x in f if x["section"] == "about")
     assert "Alt+Space" in about and "Ctrl+Alt+J" not in about

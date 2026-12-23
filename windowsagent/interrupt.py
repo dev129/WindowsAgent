@@ -1,5 +1,5 @@
 """Stop switches during a task (OpenUltron Pilot idea): Esc twice within a second, or you moving the
-mouse yourself. 0.7.2: a mouse move counts only once Rovy has used the mouse or keyboard itself in this
+mouse yourself. 0.7.2: a mouse move counts only once Friday has used the mouse or keyboard itself in this
 task; before that (it is still thinking, or only reading) the mouse is simply yours and moving it
 doesn't stop anything. Esc twice always stops. The agent's own mouse moves and Esc presses are announced first, so they don't count.
 Pure logic; the Windows poller in winapi feeds it key state and cursor position."""
@@ -24,7 +24,7 @@ class InterruptWatcher:
         self._was_down = False
         self._anchor: tuple[int, int] | None = None
         self._quiet_until = 0.0
-        self._acted = False  # Rovy has moved the mouse / pressed keys in this task
+        self._acted = False  # Friday has moved the mouse / pressed keys in this task
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()

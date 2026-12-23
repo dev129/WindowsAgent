@@ -1,5 +1,5 @@
 """0.9 glue for gui.AgentApp (kept apart so gui.py stays readable): the HUD Home and corner orb,
-plain answers (NVIDIA option B), weather + morning brief, Telegram-to-Rovy, Voice ID setup and the
+plain answers (NVIDIA option B), weather + morning brief, Telegram-to-Friday, Voice ID setup and the
 AI cursor. Windows + wx; the logic it calls is in ask.py, weather.py, telegram.py, voiceid.py."""
 from __future__ import annotations
 
@@ -115,7 +115,7 @@ class App09:
             return "thinking"
         try:
             if p.IsShown() and getattr(p, "mode", "") in ("working", "thinking"):
-                return p.mode  # the bar says Rovy is busy (e.g. just before the task thread starts)
+                return p.mode  # the bar says Friday is busy (e.g. just before the task thread starts)
         except RuntimeError:
             pass
         return "ready"
@@ -160,7 +160,7 @@ class App09:
                 self.home_win = None
 
     def tick09(self):
-        """Every 400 ms from AgentApp._tick: keep the Home and the orb in step with what Rovy does."""
+        """Every 400 ms from AgentApp._tick: keep the Home and the orb in step with what Friday does."""
         if self.sampler is None:
             return  # init09() hasn't run yet
         mode = self.ui_mode()
@@ -479,7 +479,7 @@ class App09:
                 name = tg.check()
                 code = tg.pairing.start()
                 msg = (f"Telegram mein @{name} kholo aur ye code bhejo: {code}\n(10 minute tak chalega; "
-                       "jo chat ye code bhejegi sirf wahi Rovy ko kaam de sakti hai.)")
+                       "jo chat ye code bhejegi sirf wahi Friday ko kaam de sakti hai.)")
             except Exception as e:  # noqa: BLE001
                 msg = f"Bot se baat nahi ho payi: {e}"
             wx.CallAfter(lambda: (win.status("tg_status", msg), win.toast(msg.splitlines()[0])))
@@ -538,7 +538,7 @@ class App09:
                             say(f"Downloading {name}: {got * 100 // max(1, size)}%")
                     EX.install(app, progress=prog)
                 clips = []
-                lines = ("Hi Rovy, aaj ka kaam batao.", "Rovy, mera latest mail check karo.", "Hey Rovy, kal subah ka plan kya hai?")
+                lines = ("Friday, aaj ka kaam batao.", "Friday, mera latest mail check karo.", "Friday, kal subah ka plan kya hai?")
                 for i, line in enumerate(lines, 1):
                     say(f"Recording {i}/3 in 2 seconds. Bolo: \"{line}\"")
                     time.sleep(2.0)

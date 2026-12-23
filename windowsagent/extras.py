@@ -1,6 +1,6 @@
 """Optional add-ons downloaded only when he turns a feature on (0.9: Voice ID needs numpy,
 onnxruntime and the WeSpeaker model, about 56 MB). Every file has a pinned size and SHA-256 and is
-refused if either differs. Wheels are unzipped into %APPDATA%\\Rovy\\extras\\site; nothing runs
+refused if either differs. Wheels are unzipped into %APPDATA%\\Friday\\extras\\site; nothing runs
 while installing."""
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def activate(app: Path) -> None:
 
 
 def _download(url: str, dest: Path, size: int, progress: Callable[[int, int], None]) -> None:
-    r = urllib.request.Request(url, headers={"user-agent": "Rovy"})
+    r = urllib.request.Request(url, headers={"user-agent": "Friday"})
     with urllib.request.urlopen(r, timeout=60) as resp, open(dest, "wb") as f:
         got = 0
         while True:

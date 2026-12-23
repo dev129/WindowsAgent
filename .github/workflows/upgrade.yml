@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $env:APPDATA = "C:\rovytest\appdata"; New-Item -ItemType Directory $env:APPDATA | Out-Null
-          $url = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
+          $url = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/${{ github.repository }}/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
           "update url: $url"
           C:\rovytest\${{ matrix.dir }}\python\python.exe tests\upgrade_check.py before C:\rovytest\${{ matrix.dir }}\app $url
           if ($LASTEXITCODE) { exit 1 }

@@ -1,5 +1,5 @@
-"""Telegram-to-Rovy (0.9, OpenUltron idea). He makes his own bot with @BotFather and pastes its
-token in Settings (DPAPI-encrypted like the other keys). Rovy long-polls that bot and takes text
+"""Telegram-to-Friday (0.9, OpenUltron idea). He makes his own bot with @BotFather and pastes its
+token in Settings (DPAPI-encrypted like the other keys). Friday long-polls that bot and takes text
 and voice notes only from the one private chat he paired with a 6-digit code shown on the laptop.
 Everything else is ignored without a reply. Tasks from Telegram go through the same gate: anything
 that deletes, runs commands or changes the system still waits for Allow + Windows' prompt ON THE LAPTOP."""
@@ -110,7 +110,7 @@ def chunks(text: str, n: int = 3900) -> list[str]:
     return [text[i:i + n] for i in range(0, len(text), n)][:5]
 
 
-HELP = ("Main Rovy hoon, aapke laptop pe. Jo kaam chahiye likho ya voice note bhejo.\n"
+HELP = ("Main Friday hoon, aapke laptop pe. Jo kaam chahiye likho ya voice note bhejo.\n"
         "/stop = chalta kaam roko · /status = kya chal raha hai\n"
         "Delete, commands aur system changes ke liye laptop pe hi Allow dabana padega.")
 
@@ -179,7 +179,7 @@ class TelegramBridge:
                     self.log("error", "Telegram ne bot token reject kiya. Settings > Telegram mein naya token daalo.")
                     return
                 if "409" in str(e):  # another program is polling this bot
-                    self.log("error", "Is bot ko koi aur app bhi padh raha hai (409). Rovy ke liye alag bot banao.")
+                    self.log("error", "Is bot ko koi aur app bhi padh raha hai (409). Friday ke liye alag bot banao.")
                     return
                 self.sleep(backoff)
                 backoff = min(60.0, backoff * 2)

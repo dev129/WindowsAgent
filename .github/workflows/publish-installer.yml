@@ -1,5 +1,5 @@
 name: publish-installer
-# Builds Rovy-x.y.z-setup.exe, checks it installs, puts it in dist/ and writes the winget manifests
+# Builds Friday-x.y.z-setup.exe, checks it installs, puts it in dist/ and writes the winget manifests
 # with its SHA-256 (same build), then commits both. Run on purpose only (marker file or by hand).
 on:
   push:
@@ -22,15 +22,15 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           $v = python -c "import sys; sys.path.insert(0,'.'); import windowsagent; print(windowsagent.VERSION)"
           "VER=$v" >> $env:GITHUB_ENV
-          Expand-Archive "dist\Rovy-$v-portable.zip" -DestinationPath C:\rovysrc
+          Expand-Archive "dist\Friday-$v-portable.zip" -DestinationPath C:\rovysrc
           & $iscc /Q "/DSrcDir=C:\rovysrc\Rovy" "/DAppVer=$v" "/DOutDir=$PWD\dist" build\rovy.iss
           if ($LASTEXITCODE) { exit 1 }
-          $sha = (Get-FileHash "dist\Rovy-$v-setup.exe" -Algorithm SHA256).Hash
+          $sha = (Get-FileHash "dist\Friday-$v-setup.exe" -Algorithm SHA256).Hash
           "SETUP_SHA256 $sha"; "SHA=$sha" >> $env:GITHUB_ENV
       - name: Installs and shows up for winget
         shell: pwsh
         run: |
-          $p = Start-Process "dist\Rovy-$env:VER-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          $p = Start-Process "dist\Friday-$env:VER-setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode) { exit 1 }
           $e = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-681A-4760-BFA5-7280AF1347B0}_is1"
           "ARP DisplayVersion=$($e.DisplayVersion)"; if ($e.DisplayVersion -ne $env:VER) { exit 1 }
@@ -38,7 +38,7 @@ jobs:
         shell: pwsh
         run: |
           python build/winget_manifest.py --version $env:VER --sha256 $env:SHA --out build/winget/manifests
-          $dir = "build\winget\manifests\d\Dev129\Rovy\$env:VER"
+          $dir = "build\winget\manifests\d\Dev129\Friday\$env:VER"
           if (Get-Command winget -ErrorAction SilentlyContinue) { winget validate --manifest $dir; if ($LASTEXITCODE) { exit 1 } }
           pip install -q jsonschema pyyaml
           python build/winget_check.py $dir; if ($LASTEXITCODE) { exit 1 }
@@ -48,7 +48,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "dist/Rovy-$env:VER-setup.exe" build/winget/manifests
-          git commit -m "Rovy $env:VER installer for winget (SHA-256 $env:SHA)"
+          git add "dist/Friday-$env:VER-setup.exe" build/winget/manifests
+          git commit -m "Friday $env:VER installer for winget (SHA-256 $env:SHA)"
           git push
           "PUBLISHED $env:SHA"

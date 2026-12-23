@@ -139,7 +139,7 @@ def brief_text(now: dt.datetime, name: str = "", weather: str = "", events: list
 
 def brief_due(now: dt.datetime, at: str, last_day: str) -> bool:
     """True once a day, at or after the brief time (HH:MM), until 12:00 noon. `last_day` is the ISO
-    date the brief last ran. If the laptop was off at that time, the brief comes when Rovy starts."""
+    date the brief last ran. If the laptop was off at that time, the brief comes when Friday starts."""
     try:
         h, m = (int(x) for x in at.split(":"))
     except (ValueError, AttributeError):

@@ -111,7 +111,7 @@ class AgentLoop:
         self.calendar = calendar
         self.mcp = mcp
         self.system = system  # sysaccess.Elevated, or None: delete_files / run_command not available
-        self.own_dirs: tuple[str, ...] = ()  # Rovy's own folders, never deleted
+        self.own_dirs: tuple[str, ...] = ()  # Friday's own folders, never deleted
         self.on_admin: Callable[[str, str], None] = lambda what, badge: None  # history: Allowed / Denied / Done
         self.overlay = overlay  # show(shapes) / clear(), already marshalled to the GUI thread
         self.cursor: Callable[[int, int, str], None] | None = None  # 0.9 AI cursor, marshalled to the GUI thread
@@ -856,7 +856,7 @@ class AgentLoop:
         why = SA.blocked_reason(cmd)
         if why:
             self._act(f"Command refuse kiya ({why})")
-            return Result(f"Refused by the app: this command {why}. Rovy never does that; tell the user they can do it "
+            return Result(f"Refused by the app: this command {why}. Friday never does that; tell the user they can do it "
                           "themselves in Windows Security / Settings if they really want.", is_error=True)
         card = SA.command_card(cmd, shell, str(inp.get("why", "")))
         if not approve(card, "admin"):

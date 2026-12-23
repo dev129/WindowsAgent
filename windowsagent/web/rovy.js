@@ -1,4 +1,4 @@
-// Rovy page: talks to Python through window.rovy.postMessage (wx WebView script handler).
+// Friday page: talks to Python through window.rovy.postMessage (wx WebView script handler).
 "use strict";
 const $ = (id) => document.getElementById(id);
 const send = (o) => { try { window.rovy.postMessage(JSON.stringify(o)); } catch (e) { console.log("rovy>", o); } };
@@ -150,7 +150,7 @@ function setPill(p) {
   b.classList.toggle("waitcard", !!p.wait);
   $("porb").classList.toggle("live", p.mode === "listening" || p.mode === "speaking");
   buddyMood(PB, MOODS[p.mode] || "idle");
-  $("ptitle").textContent = p.title || "Rovy";
+  $("ptitle").textContent = p.title || "Friday";
   $("ptext").textContent = p.text || "";
   if (BAR && p.text !== undefined && (!wasBar || p.set_input)) $("pin").value = p.text || "";
   $("steps").innerHTML = "";
@@ -165,7 +165,7 @@ function setPill(p) {
     if (p.wait.kind === "ask" && BAR) { $("pin").value = ""; $("pin").placeholder = "Jawab likho…"; }
   } else {
     b.classList.remove("admin");
-    $("pin").placeholder = "Rovy se kuch bhi kaho…";
+    $("pin").placeholder = "Friday se kuch bhi kaho…";
   }
   const busy = p.mode === "working" || p.mode === "thinking" || (p.mode === "waiting" && p.wait && p.wait.kind === "handoff");
   $("pstop").style.display = busy ? "" : "none";
@@ -231,7 +231,7 @@ function renderNav() {
 }
 function history(rows) {
   const c = document.createElement("div"); c.className = "hist";
-  if (!rows.length) { c.innerHTML = '<div class="empty muted">Nothing yet. Press Alt+Space or say "Hi Rovy".</div>'; return c; }
+  if (!rows.length) { c.innerHTML = '<div class="empty muted">Nothing yet. Press Alt+Space or say "Friday".</div>'; return c; }
   for (const r of rows) {
     const d = document.createElement("div"); d.className = "h";
     const badge = r.badge ? `<span class="badge${/Denied|No/.test(r.badge) ? " no" : ""}">${esc(r.badge)}</span>` : "";
@@ -373,21 +373,21 @@ function renderWelcome(w) {
   const head = (t, lead) => { $("stitle").textContent = t; const p = document.createElement("p"); p.className = "lead muted"; p.textContent = lead; f.appendChild(p); };
   const foot = document.createElement("div"); foot.className = "wfoot";
   if (w.step === 1) {
-    head("Which language should Rovy answer in?", "This is how Rovy talks to you. The Settings window stays in English (UK). You can change it later in Settings > Voice.");
+    head("Which language should Friday answer in?", "This is how Friday talks to you. The Settings window stays in English (UK). You can change it later in Settings > Voice.");
     f.appendChild(choice(w.langs, w.lang, "welcome_lang"));
     foot.append(wbtn("Skip setup", "welcome_skip"), wbtn("Next", "welcome_step", { to: 2 }, true));
   } else if (w.step === 2) {
-    head("Microphone, for \"Hi Rovy\"", "Rovy listens only for the wake word, on this laptop, with Windows' own speech engine. What you say after \"Hi Rovy\" goes to Gemini.");
+    head("Microphone, for \"Friday\"", "Friday listens only for the wake word, on this laptop, with Windows' own speech engine. What you say after \"Friday\" goes to Gemini.");
     const c = document.createElement("div"); c.className = "wcard";
     const badge = w.mic === "on" ? '<span class="st ok">Windows: allowed</span>' : w.mic === "off" ? '<span class="st off">Windows: off for apps</span>' : '<span class="st">Windows: not sure</span>';
-    c.innerHTML = `<div class="hd"><b>Windows microphone access</b>${badge}</div><p class="muted">${w.mic === "on" ? "Windows already lets desktop apps use the mic." : "Windows has to let desktop apps use the mic. Rovy opens that page; switch on \"Let desktop apps access your microphone\", then press Check again."}</p>`;
+    c.innerHTML = `<div class="hd"><b>Windows microphone access</b>${badge}</div><p class="muted">${w.mic === "on" ? "Windows already lets desktop apps use the mic." : "Windows has to let desktop apps use the mic. Friday opens that page; switch on \"Let desktop apps access your microphone\", then press Check again."}</p>`;
     const r = document.createElement("div"); r.className = "row"; r.style.justifyContent = "flex-start";
     if (w.mic !== "on") r.append(wbtn("Open Windows mic settings", "welcome_mic_open", null, true), wbtn("Check again", "welcome_step", { to: 2 }));
     c.appendChild(r); f.appendChild(c);
     foot.append(wbtn("Back", "welcome_step", { to: 1 }), wbtn("Not now (type with Alt+Space)", "welcome_mic_skip"),
-                wbtn("Use \"Hi Rovy\"", "welcome_mic_yes", null, true));
+                wbtn("Use \"Friday\"", "welcome_mic_yes", null, true));
   } else if (w.step === 3) {
-    head("Screen access", "To do a task inside an app, Rovy reads the window you're working in. Password, payment and bank screens are never read. Rovy asks first: choose one.");
+    head("Screen access", "To do a task inside an app, Friday reads the window you're working in. Password, payment and bank screens are never read. Friday asks first: choose one.");
     f.appendChild(choice(w.screens, w.screen, "welcome_screen"));
     foot.append(wbtn("Back", "welcome_step", { to: 2 }), wbtn("Next", "welcome_step", { to: 4 }, true));
   } else {
@@ -395,10 +395,10 @@ function renderWelcome(w) {
     const lang = (w.langs.find((x) => x.v === w.lang) || {}).label || w.lang;
     const scr = (w.screens.find((x) => x.v === w.screen) || {}).label || w.screen;
     const c = document.createElement("div"); c.className = "wcard";
-    c.innerHTML = `<p>Replies: <b>${esc(lang)}</b><br>Voice: <b>${w.voice_on ? "\"Hi Rovy\" is on" : "off (type with Alt+Space)"}</b><br>Screen: <b>${esc(scr)}</b></p>` +
+    c.innerHTML = `<p>Replies: <b>${esc(lang)}</b><br>Voice: <b>${w.voice_on ? "\"Friday\" is on" : "off (type with Alt+Space)"}</b><br>Screen: <b>${esc(scr)}</b></p>` +
       `<p class="muted">Alt+Space opens the type bar from any app. Deleting files or running commands always asks you first, then Windows asks too. You can change all of this in Settings.</p>`;
     f.appendChild(c);
-    foot.append(wbtn("Back", "welcome_step", { to: 3 }), wbtn("Start using Rovy", "welcome_done", null, true));
+    foot.append(wbtn("Back", "welcome_step", { to: 3 }), wbtn("Start using Friday", "welcome_done", null, true));
   }
   f.appendChild(foot);
   $("foot").style.display = "none";
@@ -463,7 +463,7 @@ if (VIEW === "pill") {
     const n = ROWS.length;
     if (e.key === "ArrowDown" && n) { e.preventDefault(); SEL = (SEL + 1) % n; drawRows(); return; }
     if (e.key === "ArrowUp" && n) { e.preventDefault(); SEL = (SEL - 1 + n) % n; drawRows(); return; }
-    if (e.key === "Tab") { e.preventDefault(); barSubmit(); return; }  // always: ask Rovy
+    if (e.key === "Tab") { e.preventDefault(); barSubmit(); return; }  // always: ask Friday
     if (e.altKey && /^[1-9]$/.test(e.key) && ROWS[+e.key - 1]) { e.preventDefault(); pickRow(+e.key - 1, false); return; }
     if (e.key === "Enter") {
       e.preventDefault();

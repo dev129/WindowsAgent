@@ -1,4 +1,4 @@
-"""L4: Rovy's windows (glass WebView UI in gui_web.py, the old wx chat window as a fallback), the tray, the status pill, hotkeys, voice, reminders and settings (wxPython).
+"""L4: Friday's windows (glass WebView UI in gui_web.py, the old wx chat window as a fallback), the tray, the status pill, hotkeys, voice, reminders and settings (wxPython).
 
 Glass UI (0.7.0):
 Alt+Space       type bar at the top (Ctrl+Alt+Space too)   "hi rovy" / "hey rovy"  voice
@@ -40,7 +40,7 @@ from .reminders import ReminderService, ReminderStore
 from .skills import SkillLibrary
 
 HK_SHOW, HK_STOP, HK_TALK, HK_BAR = 101, 102, 103, 104
-OPEN_REQUEST = "open-request"  # a second start touches this file; the running Rovy opens its window
+OPEN_REQUEST = "open-request"  # a second start touches this file; the running Friday opens its window
 STOP_WORDS = {"stop", "ruko", "ruk jao", "bas", "band karo", "cancel", "stop karo", "rehne do"}
 COLORS = {"user": wx.Colour(30, 90, 200), "agent": wx.Colour(20, 20, 20), "action": wx.Colour(110, 110, 110),
           "system": wx.Colour(140, 90, 0), "error": wx.Colour(190, 30, 30)}
@@ -354,7 +354,7 @@ class ChatFrame(wx.Frame):
         self.input.SetFocus()
 
     def on_close(self, e):
-        if e.CanVeto():  # Rovy keeps running in the tray; Quit is in the tray menu
+        if e.CanVeto():  # Friday keeps running in the tray; Quit is in the tray menu
             e.Veto()
             self.app.hide_chat()
             return
@@ -399,7 +399,7 @@ class SettingsDialog(wx.Dialog):
         self.shots.SetValue(st.screenshots)
         self.theme = row("Look", wx.Choice(p, choices=["Same as Windows", "Light", "Dark"]))
         self.theme.SetSelection(["auto", "light", "dark"].index(st.theme))
-        self.glassui = row("", wx.CheckBox(p, label="Naya glass look (Rovy restart ke baad)"))
+        self.glassui = row("", wx.CheckBox(p, label="Naya glass look (Friday restart ke baad)"))
         self.glassui.SetValue(st._get("ui", "web") != "classic")
         self.ontop = row("", wx.CheckBox(p, label="Chat window always on top"))
         self.ontop.SetValue(st.always_on_top)
@@ -471,7 +471,7 @@ class SettingsDialog(wx.Dialog):
         self.custom.SetHint("e.g. Mujhe hamesha Chrome mein kholna. Replies bahut chhote rakhna.")
         hint = wx.StaticText(v, label="Voice uses your Gemini key (online). Wake word uses Windows' own speech engine,\n"
                                       "so nothing is downloaded. Ctrl+Alt+J or the Mic button = talk now.\n"
-                                      "Your skills: %APPDATA%\\Rovy\\skills\\<name>\\SKILL.md")
+                                      "Your skills: %APPDATA%\\Friday\\skills\\<name>\\SKILL.md")
         hint.SetForegroundColour(wx.Colour(90, 90, 90))
         vs = wx.BoxSizer(wx.VERTICAL)
         vs.Add(g2, 0, wx.EXPAND | wx.ALL, 10)
@@ -563,7 +563,7 @@ class SettingsDialog(wx.Dialog):
     def on_node_check(self, e):
         v = node_version()
         self._msg(f"Node.js {v} mila ✓ MCP servers chal sakte hain." if v else
-                  "Node.js nahi mila. https://nodejs.org se LTS install karo, phir Rovy restart karo.")
+                  "Node.js nahi mila. https://nodejs.org se LTS install karo, phir Friday restart karo.")
 
     def on_mcp_open(self, e):
         path = self.app.mcp.path
@@ -773,7 +773,7 @@ class WindowsSystem:
         return apps.open_new_window(url)
 
     def window_screenshot(self) -> str | None:
-        """Saves the front window (not a password/banking one) as a PNG in Pictures\\Rovy."""
+        """Saves the front window (not a password/banking one) as a PNG in Pictures\\Friday."""
         import datetime as _dt
         from . import safety
         from PIL import ImageGrab
@@ -923,7 +923,7 @@ class AgentApp(wx.App, App09):
         try:
             from .gui_web import Tray
             self.tray = Tray(self)
-        except Exception:  # noqa: BLE001 - no tray: closing the window still keeps Rovy running
+        except Exception:  # noqa: BLE001 - no tray: closing the window still keeps Friday running
             self.tray = None
         self.init09()  # before any window opens or anything logs (0.9 restart test)
         self.instant.weather = self.weather_reply  # 0.9: "aaj ka mausam" answers right here
@@ -953,7 +953,7 @@ class AgentApp(wx.App, App09):
         self._after_update()
         if self.previous_run and self.tray and not self.shots_dir:
             self.note_recent("error", self.previous_run)
-            self.tray.notify(APP_NAME, "Rovy band ho gaya tha pichli baar. Wajah dekhne ke liye: tray > Diagnose.")
+            self.tray.notify(APP_NAME, "Friday band ho gaya tha pichli baar. Wajah dekhne ke liye: tray > Diagnose.")
         threading.Thread(target=self._ensure_start_menu, name="shortcut", daemon=True).start()
         if self.shots_dir:
             wx.CallLater(4000, self._take_shots)
@@ -977,14 +977,14 @@ class AgentApp(wx.App, App09):
             self._speaking_face()
             self.tick09()
         req = app_dir() / OPEN_REQUEST
-        if req.exists():  # Rovy started again from the Start menu while already running
+        if req.exists():  # Friday started again from the Start menu while already running
             try:
                 req.unlink()
             except OSError:
                 pass
             self.show_chat()
 
-    # --- 0.7.2: a type bar that stopped drawing is made again; the blob talks while Rovy speaks
+    # --- 0.7.2: a type bar that stopped drawing is made again; the blob talks while Friday speaks
     def _watch_pill(self):
         import time as _t
         p = self.pill
@@ -1008,8 +1008,8 @@ class AgentApp(wx.App, App09):
         from . import gui_web
         old = self.pill
         self.revived += 1
-        D.record_error(app_dir(), "Type bar stopped drawing", f"The page in Rovy's bar stopped answering (time {self.revived}); made it again.")
-        self.note_recent("error", "The type bar stopped drawing; Rovy made it again.")
+        D.record_error(app_dir(), "Type bar stopped drawing", f"The page in Friday's bar stopped answering (time {self.revived}); made it again.")
+        self.note_recent("error", "The type bar stopped drawing; Friday made it again.")
         new = gui_web.PillFrame(self)
         for k in ("at_top", "steps", "mode", "wait", "text", "title", "bar", "answer", "error"):
             setattr(new, k, getattr(old, k))
@@ -1028,11 +1028,11 @@ class AgentApp(wx.App, App09):
         if self.revived >= 2 and not self.settings.safe_drawing:
             self.settings.safe_drawing = True
             if self.tray:
-                self.tray.notify(APP_NAME, "Rovy ka window theek se draw nahi ho raha tha. Safe drawing on kar diya: "
-                                           "Rovy restart karo (tray > Quit, phir Start menu).")
+                self.tray.notify(APP_NAME, "Friday ka window theek se draw nahi ho raha tha. Safe drawing on kar diya: "
+                                           "Friday restart karo (tray > Quit, phir Start menu).")
 
     def _speaking_face(self):
-        """While Rovy reads a reply aloud the pill shows the blob talking (mouth opens and closes)."""
+        """While Friday reads a reply aloud the pill shows the blob talking (mouth opens and closes)."""
         p = self.pill
         talking = self.speaker.speaking.is_set()
         if talking and p.mode != "speaking" and not p.wait and not self.loop.running and \
@@ -1067,7 +1067,7 @@ class AgentApp(wx.App, App09):
         elif kind == "error":
             if self.user_turn():
                 self.pill.show_answer(text, error=True)
-            elif self.tray:  # 0.7.2: a background error (MCP, wake word) never pops Rovy open
+            elif self.tray:  # 0.7.2: a background error (MCP, wake word) never pops Friday open
                 self.tray.set_tip("Kuch dikkat hai: tray > Diagnose")
         elif kind == "system":
             if self.settings_win:
@@ -1080,7 +1080,7 @@ class AgentApp(wx.App, App09):
                 self.pill.show_answer(text)  # never over the answer he is reading
 
     def user_turn(self) -> bool:
-        """Is he using Rovy right now (a task, the bar, a voice turn)? Only then may Rovy show itself."""
+        """Is he using Friday right now (a task, the bar, a voice turn)? Only then may Friday show itself."""
         p = self.pill
         try:
             shown = p.IsShown()
@@ -1303,7 +1303,7 @@ class AgentApp(wx.App, App09):
                 # the mockup's scene: steps + a file list under the bar
                 p.bar, p.text, p.mode = True, "downloads mein 1 mahine se purani zip files dikhao", "done"
                 p.steps = ["Downloads folder padha (412 files)", "30 din se purani .zip chuni"]
-                p.show_answer("6 zip files mili, total 1.8 GB:\n- Rovy-0.4.0-portable.zip | 48 MB · 2 Nov\n"
+                p.show_answer("6 zip files mili, total 1.8 GB:\n- Friday-0.4.0-portable.zip | 48 MB · 2 Nov\n"
                               "- dataset-ptbxl.zip | 1.2 GB · 14 Oct\n- slides-week3.zip | 22 MB · 9 Oct\n"
                               "Delete karna ho toh bolo: pehle poochunga, phir Windows ka admin prompt aayega.")
                 p._push(set_input=True)
@@ -1315,7 +1315,7 @@ class AgentApp(wx.App, App09):
                 p.answer = ""
                 p.text = "wo 6 zip files delete kar do"
                 p.show_wait("admin", "Ye 6 cheezein Recycle Bin mein bhejun? (1.8 GB)\n"
-                            "C:\\Users\\dev\\Downloads\\Rovy-0.4.0-portable.zip\n"
+                            "C:\\Users\\dev\\Downloads\\Friday-0.4.0-portable.zip\n"
                             "C:\\Users\\dev\\Downloads\\dataset-ptbxl.zip\n… +4 aur\nTask: wo 6 zip files delete kar do", False)
                 p._push(set_input=True)
                 wx.CallLater(2500, step, 4)
@@ -1361,7 +1361,7 @@ class AgentApp(wx.App, App09):
                 info["diag_report"] = self.last_report[:3000]
                 sp = self.pill
                 sp.answer, sp.error = "Aaj 3 naye mail: Dr. Sharma (project review kal 11 baje), GATE admit card, Amazon order.", False
-                sp.mode, sp.title, sp.text = "speaking", "Rovy · bol raha hoon", ""
+                sp.mode, sp.title, sp.text = "speaking", "Friday · bol raha hoon", ""
                 sp._push()
                 wx.CallLater(2500, step, 8)
             elif i == 8:
@@ -1558,12 +1558,12 @@ class AgentApp(wx.App, App09):
             elif self.tray and self.settings.tray_tips < 1 and not self.shots_dir:
                 self.settings.tray_tips = 1
                 wx.CallLater(2500, self.tray.notify, f"{APP_NAME} {VERSION} ready",
-                             "Alt+Space = type karo · \"hi rovy\" = bolo · tray icon = Settings aur History")
+                             "Alt+Space = type karo · \"friday\" = bolo · tray icon = Settings aur History")
             return
         f = self.frame
         f.add("system", f"{APP_NAME} {VERSION}. Bolo ya likho kya karna hai, jaise \"Chrome mein IRCTC train timings search karo\".")
-        f.add("system", "Ctrl+Alt+Space = Rovy kholo · Ctrl+Alt+J = bolo · Ctrl+Alt+Q ya Esc do baar = roko. "
-                        "Window band karo toh Rovy tray mein chalta rahega.")
+        f.add("system", "Ctrl+Alt+Space = Friday kholo · Ctrl+Alt+J = bolo · Ctrl+Alt+Q ya Esc do baar = roko. "
+                        "Window band karo toh Friday tray mein chalta rahega.")
         f.add("system", "Login, password, OTP aur payment hamesha tumhare: main rukta hoon, screen nahi padhta, Continue ka wait karta hoon.")
         if NEEDS_KEY[self.settings.provider] and not self.settings.api_key(self.settings.provider):
             f.add("error", f"Abhi {self.settings.provider_name} API key nahi hai. Settings (⚙) mein daalo.")
@@ -1617,7 +1617,7 @@ class AgentApp(wx.App, App09):
 
     def stop_text(self, summary: str, ok: bool) -> str:
         """What the bar and History show when a task ends. 0.7.2: never a bare "Ruk gaya" any more,
-        the reason Rovy stopped is shown (it used to be hidden behind it)."""
+        the reason Friday stopped is shown (it used to be hidden behind it)."""
         return WU.end_text(summary, ok, getattr(self.loop, "last_reason", ""))
 
     def _finished(self, summary, ok):
@@ -1692,7 +1692,7 @@ class AgentApp(wx.App, App09):
     def _route(self, text: str):
         """0.9: a plain question (no app, file, mail or system) is answered without the screen,
         by NVIDIA first if he saved a key (his option B), else Gemini with Google Search.
-        0.10: "how do I… / kaise karu…" about the screen or an app is guide mode: Rovy draws, never acts."""
+        0.10: "how do I… / kaise karu…" about the screen or an app is guide mode: Friday draws, never acts."""
         if GM.is_guide_ask(text) and (self.settings.guide_auto or GM.strip_force(text) != text.strip()):
             self._start_loop(GM.strip_force(text) or text, guide=True)
             return
@@ -1819,7 +1819,7 @@ class AgentApp(wx.App, App09):
         if self.tray and n < 3:
             self.settings.tray_tips = n + 1
             self.tray.notify(f"{APP_NAME} background mein chal raha hai",
-                             "Alt+Space = type karo, \"hi rovy\" = bolo, tray icon = Settings. Band karna ho toh tray > Quit.")
+                             "Alt+Space = type karo, \"friday\" = bolo, tray icon = Settings. Band karna ho toh tray > Quit.")
 
     def toggle_wake(self):
         self.settings.voice_on = not self.settings.voice_on
@@ -1829,7 +1829,7 @@ class AgentApp(wx.App, App09):
     def toggle_autostart(self):
         on = not AS.is_on()
         ok = AS.set_on(on, launch_command())
-        self.log("system", ("Ab Rovy Windows ke saath (tray mein) start hoga." if on else "Windows ke saath start band.")
+        self.log("system", ("Ab Friday Windows ke saath (tray mein) start hoga." if on else "Windows ke saath start band.")
                  if ok else "Ye setting save nahi ho paayi.")
 
     # --- settings
@@ -1858,7 +1858,7 @@ class AgentApp(wx.App, App09):
         if self.settings_win is w:
             self.settings_win = None
             if not self.shots_dir:
-                self.hide_chat()  # first few times: "Rovy tray mein chal raha hai"
+                self.hide_chat()  # first few times: "Friday tray mein chal raha hai"
 
     def cal_status(self) -> str:
         a = self.gauth
@@ -1985,7 +1985,7 @@ class AgentApp(wx.App, App09):
         elif aid == "node_check":
             v = node_version()
             say(f"Node.js {v} found ✓ MCP servers can run." if v else
-                "Node.js not found. Install the LTS version from nodejs.org, then restart Rovy.")
+                "Node.js not found. Install the LTS version from nodejs.org, then restart Friday.")
         elif aid == "mcp_open":
             write_template(self.mcp.path)
             os.startfile(str(self.mcp.path))
@@ -2002,7 +2002,7 @@ class AgentApp(wx.App, App09):
             SettingsDialog(None, self).ShowModal()
         elif aid == "use_classic":
             self.settings._set("ui", "classic")
-            say("Next time Rovy opens in the old plain windows. To come back to glass: old Settings > General > "
+            say("Next time Friday opens in the old plain windows. To come back to glass: old Settings > General > "
                 "tick \"Naya glass look\".")
         elif aid == "welcome_again":
             self.settings.onboarded = False
@@ -2076,7 +2076,7 @@ class AgentApp(wx.App, App09):
             return
         if it.kind == "cmd":
             act = it.target
-            if it.id == "cmd:run":  # "> ipconfig": Rovy runs it with his Allow + Windows' admin prompt
+            if it.id == "cmd:run":  # "> ipconfig": Friday runs it with his Allow + Windows' admin prompt
                 self.pill.show_rows(text, [])
                 self.submit(f"PowerShell mein ye command chalao aur result batao: {act}")
                 return
@@ -2175,7 +2175,7 @@ class AgentApp(wx.App, App09):
             try:
                 checks = D.run(env)
                 text = D.report(env, checks)
-            except Exception:  # noqa: BLE001 - the check-up itself must not crash Rovy
+            except Exception:  # noqa: BLE001 - the check-up itself must not crash Friday
                 text = "The check-up itself failed:\n" + D.mask(traceback.format_exc())[-1500:]
             self.last_report = text
 
@@ -2209,7 +2209,7 @@ class AgentApp(wx.App, App09):
         if not self.mcp.path.exists():
             return "No MCP servers yet. Choose one below and press Add."
         if not self.mcp.started:
-            return "MCP servers: starting (when Rovy opens)…"
+            return "MCP servers: starting (when Friday opens)…"
         lines = [f"{n}: " + (f"{len(s.tools)} tools ✓" if s.session else f"error: {s.error[:80]}")
                  for n, s in self.mcp.servers.items()]
         return "\n".join(lines) or "(none enabled)"
@@ -2367,11 +2367,11 @@ class AgentApp(wx.App, App09):
 _MUTEX = None
 
 
-MUTEX_NAME = "Local\\Rovy-single-instance"
+MUTEX_NAME = "Local\\Rovy-single-instance"  # kept from Rovy: one app, old and new
 
 
 def _take_mutex():
-    """The single-instance lock, or None if another Rovy holds it."""
+    """The single-instance lock, or None if another Friday holds it."""
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateMutexW.restype = ctypes.c_void_p
@@ -2385,8 +2385,8 @@ def _take_mutex():
 
 
 def _end_stuck_rovy() -> int:
-    """Ends Rovy processes that hold the lock but no longer answer (for example the old version that
-    was still closing when an update restarted Rovy). Only processes started from this same Rovy
+    """Ends Friday processes that hold the lock but no longer answer (for example the old version that
+    was still closing when an update restarted Friday). Only processes started from this same Friday
     python (its own folder) are touched, plus their orphaned wake word listener."""
     import ctypes
     from ctypes import wintypes
@@ -2422,13 +2422,13 @@ def _end_stuck_rovy() -> int:
     return n
 
 
-_PREVIOUS_RUN = ""  # set by main(): "Rovy closed without quitting last time" note
+_PREVIOUS_RUN = ""  # set by main(): "Friday closed without quitting last time" note
 
 
 def _single_instance() -> bool:
-    """True if this process may run Rovy. If Rovy already runs, its main window is brought up and this
+    """True if this process may run Friday. If Friday already runs, its main window is brought up and this
     process ends. 0.7.1: after an update (or at start-up) the old process may still be closing, so a
-    --background start waits for it; and a Start menu click that nobody answers ends the stuck Rovy
+    --background start waits for it; and a Start menu click that nobody answers ends the stuck Friday
     and starts fresh, instead of doing nothing."""
     import time
     global _MUTEX
@@ -2443,7 +2443,7 @@ def _single_instance() -> bool:
                 return True
         return False
     req = app_dir() / OPEN_REQUEST
-    try:  # a running Rovy 0.7+ sees this within a second and opens its main window
+    try:  # a running Friday 0.7+ sees this within a second and opens its main window
         req.write_text("1", "utf-8")
     except OSError:
         pass
@@ -2455,16 +2455,16 @@ def _single_instance() -> bool:
     for _ in range(10):
         time.sleep(0.4)
         if not req.exists():
-            # the running Rovy answered. 0.7.2: but an old Rovy that is restarting for an update also
+            # the running Friday answered. 0.7.2: but an old Friday that is restarting for an update also
             # answers and then quits; if the lock comes free within a few seconds, this process is the
-            # new Rovy (before this fix an update from 0.7.0 could leave no Rovy running)
+            # new Friday (before this fix an update from 0.7.0 could leave no Friday running)
             for _ in range(20):
                 time.sleep(0.4)
                 _MUTEX = _take_mutex()
                 if _MUTEX:
                     return True
             return False
-    _end_stuck_rovy()  # nobody answered in 4 s: an old or stuck Rovy holds the lock
+    _end_stuck_rovy()  # nobody answered in 4 s: an old or stuck Friday holds the lock
     for _ in range(30):
         time.sleep(0.5)
         _MUTEX = _take_mutex()
@@ -2479,7 +2479,7 @@ def _single_instance() -> bool:
 
 def main():
     if os.name != "nt":
-        print("Rovy runs on Windows only.")
+        print("Friday runs on Windows only.")
         return
     W.set_dpi_aware()
     if not _single_instance():
@@ -2494,7 +2494,7 @@ def main():
         app.MainLoop()
     except Exception:
         (app_dir() / "crash.log").write_text(traceback.format_exc(), "utf-8")
-        D.record_error(app_dir(), "Rovy stopped with an error", traceback.format_exc())
+        D.record_error(app_dir(), "Friday stopped with an error", traceback.format_exc())
         raise
     # Quit means gone: no thread left behind may keep the process (and the single-instance lock) alive
     if not os.environ.get("WINDOWSAGENT_SHOTS"):

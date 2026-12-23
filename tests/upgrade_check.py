@@ -41,7 +41,8 @@ else:
            "key_same": st.api_key("gemini") == FAKE, "wake": st.wake_phrases_text, "voice_on": st.voice_on,
            "webview2": gui_web.available(), "package_from": str(Path(windowsagent.__file__).parent)}
     print("AFTER", json.dumps(res))
-    assert res["version"] not in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1") and res["name"] == "Rovy"
-    assert d.name == "Rovy" and res["key_same"] and res["voice_on"] and res["wake"] == "hi rovy, hey rovy, ok rovy"
+    assert res["version"] not in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1") and res["name"] == "Friday"
+    # 0.12: settings copied to %APPDATA%\\Friday; "friday" wakes it, the old words still work
+    assert d.name == "Friday" and res["key_same"] and res["voice_on"] and res["wake"] == "friday, hi rovy, hey rovy, ok rovy"
     assert res["webview2"]
     print("UPGRADE CHECK OK")

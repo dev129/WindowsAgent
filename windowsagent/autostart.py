@@ -1,10 +1,10 @@
 """Start with Windows (per user, HKCU Run key, no admin). Off unless the user turns it on.
-Starts with --background, so Rovy goes straight to the tray."""
+Starts with --background, so Friday goes straight to the tray."""
 from __future__ import annotations
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-NAME = "Rovy"
-OLD_NAMES = ("WindowsAgent",)
+NAME = "Friday"
+OLD_NAMES = ("WindowsAgent", "Rovy")  # 0.6.0 and 0.12 renames
 
 
 def cmdline(cmd: list[str]) -> str:
@@ -35,7 +35,7 @@ def set_on(on: bool, cmd: list[str]) -> bool:
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_READ) as k:
-            for old in OLD_NAMES:  # 0.6.0 rename: one entry, called Rovy
+            for old in OLD_NAMES:  # 0.6.0 rename: one entry, called Friday
                 try:
                     winreg.DeleteValue(k, old)
                 except OSError:

@@ -1,4 +1,4 @@
-"""Rovy's own check-up (0.7.2): "kya dikkat hai?" in plain words, plus the crash records it reads.
+"""Friday's own check-up (0.7.2): "kya dikkat hai?" in plain words, plus the crash records it reads.
 
 Pure logic (no wx), so it is tested on Linux. gui.py fills an Env with what the running app knows
 and the network probes; run() turns it into checks, report() into text he can copy and send.
@@ -92,10 +92,10 @@ def install_crash_logging(folder: Path, version: str) -> None:
         if p.exists() and p.stat().st_size > MAX_LOG:
             p.write_text(p.read_text("utf-8", "replace")[-MAX_LOG // 2:], "utf-8")
         _native_file = open(p, "a", encoding="utf-8")  # noqa: SIM115 - must stay open for faulthandler
-        _native_file.write(f"\n--- Rovy {version} started {stamp()} ---\n")
+        _native_file.write(f"\n--- Friday {version} started {stamp()} ---\n")
         _native_file.flush()
         faulthandler.enable(file=_native_file, all_threads=True)
-    except Exception:  # noqa: BLE001 - logging must never stop Rovy
+    except Exception:  # noqa: BLE001 - logging must never stop Friday
         pass
 
     def hook(et, ev, tb):
@@ -120,28 +120,28 @@ def native_crash_seen(folder: Path) -> str:
         text = p.read_text("utf-8", "replace")
     except OSError:
         return ""
-    runs = text.split("\n--- Rovy ")
+    runs = text.split("\n--- Friday ")
     for run in reversed(runs):
         body = run.split("\n", 1)[1] if "\n" in run else ""
         if "Fatal Python error" in body or "Windows fatal exception" in body or "Current thread" in body:
             head = run.split("\n", 1)[0]
-            return mask(f"Rovy {head}\n{body.strip()}")[-1500:]
+            return mask(f"Friday {head}\n{body.strip()}")[-1500:]
     return ""
 
 
 def mark_running(folder: Path, version: str) -> str:
     """Called at start. If the last run never reached a clean exit, returns what it was doing
-    (written down so Diagnose can say "Rovy closed by itself at 11:02 while: check my mail")."""
+    (written down so Diagnose can say "Friday closed by itself at 11:02 while: check my mail")."""
     p = Path(folder) / RUN_FLAG
     prev = ""
     try:
         if p.exists():
             d = json.loads(p.read_text("utf-8") or "{}")
-            prev = (f"Rovy {d.get('version', '?')} closed without quitting (started {d.get('started', '?')}"
+            prev = (f"Friday {d.get('version', '?')} closed without quitting (started {d.get('started', '?')}"
                     + (f", last task at {d.get('task_at')}: \"{d.get('task')}\"" if d.get("task") else "") + ")")
             record_error(folder, "Previous run ended suddenly", prev)
     except (OSError, ValueError):
-        prev = "Rovy closed without quitting last time."
+        prev = "Friday closed without quitting last time."
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"version": version, "started": stamp()}), "utf-8")
@@ -229,7 +229,7 @@ def gemini_check(key_present: bool, model: str, probe: Callable[[], tuple[int, s
     if code == 404 or ("not found" in low and "model" in low):
         return [Check("Gemini key", OK, "works"),
                 Check("Gemini model", FAIL, f"\"{model}\" not found ({msg})",
-                      "Settings > General > Gemini model: clear it (Rovy then uses its default) and Save.")]
+                      "Settings > General > Gemini model: clear it (Friday then uses its default) and Save.")]
     if code == 429:
         return [Check("Gemini key", OK, "works"),
                 Check("Gemini quota", FAIL, f"limit reached (429: {msg})",
@@ -279,7 +279,7 @@ class Env:
 
 def run(env: Env) -> list[Check]:
     c: list[Check] = []
-    c.append(Check("Rovy", INFO, f"{env.version} on {env.windows or 'Windows'}"
+    c.append(Check("Friday", INFO, f"{env.version} on {env.windows or 'Windows'}"
                    + (f" · WebView2 {env.webview}" if env.webview else "")))
 
     if env.internet is not None:
@@ -303,7 +303,7 @@ def run(env: Env) -> list[Check]:
     else:
         c.append(Check("Google Calendar", INFO, "not set up (optional)"))
 
-    # MCP: optional extras; Rovy works without any
+    # MCP: optional extras; Friday works without any
     if not env.mcp_file or not env.mcp:
         c.append(Check("MCP tools", INFO, "none added. That's fine: mail, browser and apps work without MCP."))
     else:
@@ -313,7 +313,7 @@ def run(env: Env) -> list[Check]:
             if running:
                 c.append(Check(f"MCP '{name}'", OK, f"running, {tools} tools"))
             else:
-                fix = ("Install Node.js LTS from nodejs.org, restart Rovy." if not env.node else
+                fix = ("Install Node.js LTS from nodejs.org, restart Friday." if not env.node else
                        "Settings > MCP tools > Reload. If it fails again, remove it from mcp.json (it's optional).")
                 c.append(Check(f"MCP '{name}'", FAIL, f"didn't start ({mask(error)[:140]})", fix))
         c.append(Check("Node.js", OK if env.node else WARN, env.node or "not found",
@@ -323,26 +323,26 @@ def run(env: Env) -> list[Check]:
     if not env.voice_on:
         c.append(Check("Wake word", INFO, "off (Alt+Space to type)"))
     elif env.mic == "off":
-        c.append(Check("Microphone", FAIL, "Windows blocks the mic for Rovy",
+        c.append(Check("Microphone", FAIL, "Windows blocks the mic for Friday",
                        "Windows Settings > Privacy > Microphone: turn on \"Let desktop apps access your microphone\"."))
     elif env.wake_error:
         c.append(Check("Wake word", FAIL, f"not listening ({mask(env.wake_error)[:140]})",
                        "Check the mic is plugged in / not used by another app, then Settings > Voice > Save to restart it."))
     else:
-        c.append(Check("Wake word", OK, f"listening for {env.wake_phrases or 'hi rovy'}"
+        c.append(Check("Wake word", OK, f"listening for {env.wake_phrases or 'friday'}"
                        + (f" · ignored {env.wake_ignored} times (video playing or not clear)" if env.wake_ignored else "")))
         if not env.meter_ok:
             c.append(Check("Video check", WARN, "can't see the speakers' sound" + (f" ({mask(env.meter_error)[:80]})"
-                           if env.meter_error else "") + ", so \"hi rovy\" must be said very clearly",
-                           "Settings > Voice > Voice ID: set it up so only your voice wakes Rovy."))
+                           if env.meter_error else "") + ", so \"friday\" must be said very clearly",
+                           "Settings > Voice > Voice ID: set it up so only your voice wakes Friday."))
         for ln in env.wake_recent[-5:]:
             c.append(Check("Wake heard", INFO, ln))
 
     c.append(Check("Type bar", OK if env.alt_space else WARN, "Alt+Space ready" if env.alt_space else
                    "Alt+Space is taken by another app", "" if env.alt_space else "Use Ctrl+Alt+Space instead."))
     c.append(Check("Screen access", OK if env.screen_read else FAIL, "on" if env.screen_read else "off",
-                   "" if env.screen_read else "Settings > System access: turn on Screen access, or Rovy can't do tasks in apps."))
-    c.append(Check("Stop on mouse move", INFO, "on: moving the mouse after Rovy starts clicking stops the task"
+                   "" if env.screen_read else "Settings > System access: turn on Screen access, or Friday can't do tasks in apps."))
+    c.append(Check("Stop on mouse move", INFO, "on: moving the mouse after Friday starts clicking stops the task"
                    if env.user_stop else "off"))
 
     if env.timing:
@@ -368,7 +368,7 @@ def report(env: Env, checks: list[Check]) -> str:
     warn = [x for x in checks if x.status == WARN]
     head = ("All good ✓" if not bad and not warn else
             f"{len(bad)} problem(s), {len(warn)} warning(s)")
-    lines = [f"Rovy check-up · {stamp()} · {head}", ""] + [x.line() for x in checks]
+    lines = [f"Friday check-up · {stamp()} · {head}", ""] + [x.line() for x in checks]
     if env.recent:
         lines += ["", "Recent messages:"] + [f"  {mask(r)[:240]}" for r in env.recent[-8:]]
     if env.folder:
@@ -391,7 +391,7 @@ def windows_version() -> str:
         return ""
 
 
-_ASK = re.compile(r"^\s*(rovy\s*,?\s*)?(diagnos\w*|check[\s-]?up|self[\s-]?check|kya dikkat( hai)?|dikkat kya hai|"
+_ASK = re.compile(r"^\s*((?:rovy|friday)\s*,?\s*)?(diagnos\w*|check[\s-]?up|self[\s-]?check|kya dikkat( hai)?|dikkat kya hai|"
                   r"kya problem( hai)?|problem kya hai|what'?s wrong)\s*\??\s*$", re.I)
 
 

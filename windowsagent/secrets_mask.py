@@ -116,7 +116,7 @@ def mask_text(text: str) -> str:
 
 
 def mask_body(body: dict) -> int:
-    """Masks every text the agent is about to send (system stays: it is Rovy's own). In place; returns count."""
+    """Masks every text the agent is about to send (system stays: it is Friday's own). In place; returns count."""
     total = 0
     for m in body.get("messages") or []:
         c = m.get("content")

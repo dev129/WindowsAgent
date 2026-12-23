@@ -1,6 +1,6 @@
-"""AI cursor (0.9, OpenUltron idea): a calm blue ring flies to the spot Rovy is about to click or
+"""AI cursor (0.9, OpenUltron idea): a calm blue ring flies to the spot Friday is about to click or
 type in, so he can see what it is doing. The window is click-through, never takes focus and is
-hidden from screenshots and from Rovy's own screen reading. Pure path maths here; the wx window is
+hidden from screenshots and from Friday's own screen reading. Pure path maths here; the wx window is
 below and is used on the GUI thread only."""
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ class AiCursor:  # pragma: no cover - Windows + wx
     def _make(self):
         wx = self.wx
         from . import winapi as W
-        f = wx.Frame(None, title="Rovy cursor", size=(SIZE, SIZE),
+        f = wx.Frame(None, title="Friday cursor", size=(SIZE, SIZE),
                      style=wx.FRAME_NO_TASKBAR | wx.STAY_ON_TOP | wx.BORDER_NONE)
         f.SetBackgroundColour(wx.Colour(*KEY))
         f.SetBackgroundStyle(wx.BG_STYLE_PAINT)

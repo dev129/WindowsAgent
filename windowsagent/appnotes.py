@@ -1,5 +1,5 @@
 """0.10 per-app notes (idea from Freefall): short notes he writes per app, sent to the model only
-while that app is the window Rovy works in."""
+while that app is the window Friday works in."""
 from __future__ import annotations
 
 import re

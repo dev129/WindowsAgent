@@ -31,7 +31,7 @@ def make_zip(names, run_text="print('x')") -> bytes:
 
 def test_check_zip_names():
     U.check_zip_names(GOOD)
-    U.check_zip_names([n.replace("WindowsAgent/", "Rovy/", 1) for n in GOOD])
+    U.check_zip_names([n.replace("WindowsAgent/", "Friday/", 1) for n in GOOD])
     for bad in (GOOD + ["WindowsAgent/../evil.exe"], GOOD + ["/abs"], GOOD + ["Other/x"],
                 GOOD + ["WindowsAgent\\app\\x"], [n for n in GOOD if "python/" not in n],
                 [n for n in GOOD if "run.pyw" not in n]):

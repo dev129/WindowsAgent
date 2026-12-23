@@ -35,7 +35,7 @@ jobs:
         timeout-minutes: 6
         shell: pwsh
         run: |
-          $u = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
+          $u = if (Test-Path dist\staging-latest.json) { "https://raw.githubusercontent.com/${{ github.repository }}/$env:GITHUB_SHA/dist/staging-latest.json" } else { "https://raw.githubusercontent.com/dev129/WindowsAgent/$env:GITHUB_SHA/dist/latest.json" }
           python tests/restart_check.py ${{ matrix.zip }} ${{ matrix.dir }} $u
       - name: Print screenshots (base64)
         if: always()

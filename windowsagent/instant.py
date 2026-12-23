@@ -240,7 +240,7 @@ def _weather(m):
     return InstantAction("weather", {})
 
 
-@rule(r"(?:good morning(?: rovy)?|(?:aaj ka |morning |mera )?brief(?: do| batao| sunao| dikhao)?|aaj ka plan(?: batao| kya hai)?|"
+@rule(r"(?:good morning(?: rovy| friday)?|(?:aaj ka |morning |mera )?brief(?: do| batao| sunao| dikhao)?|aaj ka plan(?: batao| kya hai)?|"
       r"aaj kya hai|daily brief|morning brief(?: do| sunao)?)")
 def _brief(m):
     return InstantAction("brief", {})

@@ -1,4 +1,4 @@
-"""0.6.0 Rovy: rename + data move, glass logic, settings form, page messages (updated for 0.7.0)."""
+"""0.6.0 Friday: rename + data move, glass logic, settings form, page messages (updated for 0.7.0)."""
 import json
 from pathlib import Path
 
@@ -7,7 +7,7 @@ from windowsagent import config as C
 
 
 def test_name_and_version():
-    assert APP_NAME == "Rovy" and VERSION == "0.11.0"
+    assert APP_NAME == "Friday" and VERSION == "0.12.0"
 
 
 def test_app_dir_copies_old_folder(tmp_path, monkeypatch):
@@ -18,12 +18,12 @@ def test_app_dir_copies_old_folder(tmp_path, monkeypatch):
     C.Settings(old).set_api_key("gemini", "AIzaSecret")  # DPAPI on Windows, plain on Linux
     (old / "skills" / "x" / "SKILL.md").write_text("hi")
     d = C.app_dir()
-    assert d == tmp_path / "Rovy"
+    assert d == tmp_path / "Friday"
     assert (d / "skills" / "x" / "SKILL.md").read_text() == "hi"
     assert old.exists()  # backup stays
     st = C.Settings(d)
     assert st.api_key("gemini") == "AIzaSecret"
-    assert st.wake_phrases_text == C.NEW_WAKE  # old default -> hi rovy, hey rovy, ok rovy
+    assert st.wake_phrases_text == "friday, hi rovy, hey rovy, ok rovy"  # 0.12: friday added, old words kept
     assert C.app_dir() == d  # second call: no copy again
 
 
@@ -37,8 +37,8 @@ def test_app_dir_keeps_custom_wake_words(tmp_path, monkeypatch):
 
 def test_app_dir_fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path))
-    assert C.app_dir() == tmp_path / "Rovy" and (tmp_path / "Rovy").is_dir()
-    assert C.Settings(C.app_dir()).wake_phrases == ["hi rovy", "hey rovy", "ok rovy"]
+    assert C.app_dir() == tmp_path / "Friday" and (tmp_path / "Friday").is_dir()
+    assert C.Settings(C.app_dir()).wake_phrases == ["friday"]
 
 
 def test_new_look_settings(tmp_path):
@@ -134,7 +134,7 @@ def test_start_menu_drops_old_name(tmp_path, monkeypatch):
     (d / "WindowsAgent.lnk").write_text("x")
 
     def run(cmd, **kw):
-        (d / "Rovy.lnk").write_text("y")
+        (d / "Friday.lnk").write_text("y")
 
         class R:
             returncode = 0
@@ -142,4 +142,4 @@ def test_start_menu_drops_old_name(tmp_path, monkeypatch):
     (tmp_path / "cfg").mkdir()
     st = C.Settings(tmp_path / "cfg")
     msg = shortcuts.ensure_start_menu(["py", "run.pyw"], st, run=run)
-    assert "Rovy" in msg and not (d / "WindowsAgent.lnk").exists() and (d / "Rovy.lnk").exists()
+    assert "Friday" in msg and not (d / "WindowsAgent.lnk").exists() and (d / "Friday.lnk").exists()

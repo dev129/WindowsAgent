@@ -1,4 +1,4 @@
-/* Rovy glass UI. The window behind is transparent + blurred (glass) or the page is solid (fast). */
+/* Friday glass UI. The window behind is transparent + blurred (glass) or the page is solid (fast). */
 :root {
   --a1: #5c7cfa; --a2: #4dabf7; --alpha: .6;
   --text: #f3f5fb; --muted: rgba(235,239,250,.62); --line: rgba(255,255,255,.12);
@@ -284,7 +284,7 @@ body.light .cmd2 { background: rgba(255,255,255,.7); }
 .cmd2 .core.mini { position: relative; left: auto; top: auto; transform: none; width: 28px; height: 28px; filter: drop-shadow(0 0 6px rgba(102,217,232,.6)); }
 #hstop { display: none; } body.m-working #hstop, body.m-thinking #hstop, body.m-waiting #hstop { display: inline-block; }
 .chip2 { font-size: 11px; color: var(--mut); border: 1px solid var(--hl); border-radius: 7px; padding: 2px 7px; }
-/* corner orb: a small blue capsule, orb left, what Rovy is doing right */
+/* corner orb: a small blue capsule, orb left, what Friday is doing right */
 #orb { --c2: #66d9e8; align-items: center; gap: 12px; padding: 8px 16px 8px 10px; height: 100%; color: #e7f5ff;
   background: radial-gradient(300px 120px at 20% 50%, rgba(15,42,70,calc(var(--alpha) + .15)), rgba(8,22,40,calc(var(--alpha) + .1)));
   border: 1px solid rgba(102,217,232,.3); }

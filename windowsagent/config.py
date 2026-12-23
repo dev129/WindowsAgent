@@ -1,4 +1,4 @@
-"""Settings in %APPDATA%\\Rovy (moved from %APPDATA%\\WindowsAgent in 0.6.0). API keys are encrypted with Windows DPAPI (your login)."""
+"""Settings in %APPDATA%\\Friday (moved from %APPDATA%\\WindowsAgent in 0.6.0). API keys are encrypted with Windows DPAPI (your login)."""
 from __future__ import annotations
 
 import base64
@@ -28,23 +28,27 @@ ACCENTS = {"indigo": ("#5c7cfa", "#4dabf7"), "teal": ("#12b886", "#3bc9db"), "pi
            "orange": ("#f76707", "#ffa94d"), "gray": ("#868e96", "#adb5bd")}
 OLD_WAKE = "hey jarvis, ok jarvis"
 V6_WAKE = "hey rovy, ok rovy"
-NEW_WAKE = "hi rovy, hey rovy, ok rovy"  # 0.7.0: he says "hi rovy"
+R7_WAKE = "hi rovy, hey rovy, ok rovy"  # 0.7.0: he says "hi rovy"
+NEW_WAKE = "friday"  # 0.12: the app is Friday; he said just "friday"
 
 
 def app_dir() -> Path:
-    """%APPDATA%\\Rovy. The first time, everything in the old %APPDATA%\\WindowsAgent folder (keys, settings,
+    """%APPDATA%\\Friday. The first time, everything in the old %APPDATA%\\WindowsAgent folder (keys, settings,
     memory, reminders, Calendar sign-in, skills, mcp.json) is copied over; the old folder stays as a backup.
     If the copy fails, the old folder keeps being used so nothing is lost."""
     base = Path(os.environ.get("APPDATA") or str(Path.home() / ".config"))
-    new, old = base / "Rovy", base / "WindowsAgent"
-    if not new.exists() and old.is_dir():
+    new = base / "Friday"
+    # 0.12 rename: Rovy's folder first; very old installs still have the WindowsAgent one (0.6.0 rename)
+    old = next((d for d in (base / "Rovy", base / "WindowsAgent") if d.is_dir()), None)
+    if not new.exists() and old is not None:
         import shutil
-        tmp = base / "Rovy.moving"
+        tmp = base / "Friday.moving"
         try:
             if tmp.exists():
                 shutil.rmtree(tmp)
             shutil.copytree(old, tmp)
-            (tmp / "migrated_from_windowsagent.txt").write_text("Copied from %APPDATA%\\WindowsAgent by Rovy 0.6.0\n", "utf-8")
+            (tmp / f"migrated_from_{old.name.lower()}.txt").write_text(
+                f"Copied from %APPDATA%\\{old.name} by Friday\n", "utf-8")
             tmp.rename(new)
         except OSError:
             return old
@@ -190,7 +194,7 @@ class Settings:
     theme = property(lambda s: s._get("theme", "auto") if s._get("theme", "auto") in THEMES else "auto",
                      lambda s, v: s._set("theme", v if v in THEMES else "auto"))
 
-    # look + tray (0.6.0, Rovy)
+    # look + tray (0.6.0, Friday)
     ui_style = property(lambda s: s._get("ui_style", "glass") if s._get("ui_style", "glass") in UI_STYLES else "glass",
                         lambda s, v: s._set("ui_style", v if v in UI_STYLES else "glass"))
     glass_alpha = property(lambda s: max(20, min(95, int(s._get("glass_alpha", 60)))),
@@ -267,11 +271,14 @@ class Settings:
             x = " ".join(x.lower().split())
             if x and x not in out:
                 out.append(x)
-        return out or ["hi rovy"]
+        return out or ["friday"]
 
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
-        changed = int(self._d.get("schema", 1)) < 7
+        if not self._d:  # 0.12: a brand-new settings file starts on today's defaults ("friday")
+            self._d["schema"] = 8
+            return
+        changed = int(self._d.get("schema", 1)) < 8
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
@@ -284,14 +291,20 @@ class Settings:
             if self._d.get("update_url") in OLD_UPDATE_URLS:
                 self._d.pop("update_url", None)  # use the default list
             self._d["schema"] = 5
-        if int(self._d.get("schema", 1)) < 6:  # 0.6.0: the app is called Rovy now
+        if int(self._d.get("schema", 1)) < 6:  # 0.6.0: the app is called Friday now
             if " ".join(str(self._d.get("wake_phrases", OLD_WAKE)).split()) == OLD_WAKE:
-                self._d["wake_phrases"] = NEW_WAKE
+                self._d["wake_phrases"] = R7_WAKE
             self._d["schema"] = 6
         if int(self._d.get("schema", 1)) < 7:  # 0.7.0: "hi rovy" too, unless he changed the words himself
             if " ".join(str(self._d.get("wake_phrases", V6_WAKE)).split()) == V6_WAKE:
-                self._d["wake_phrases"] = NEW_WAKE
+                self._d["wake_phrases"] = R7_WAKE
             self._d["schema"] = 7
+        if int(self._d.get("schema", 1)) < 8:  # 0.12: Friday; "friday" wakes it, his old words still work
+            words = [w.strip() for w in str(self._d.get("wake_phrases", R7_WAKE)).split(",") if w.strip()]
+            low = [" ".join(w.lower().split()) for w in words]
+            if "friday" not in low and any("rovy" in w for w in low):  # his own other words stay as they are
+                self._d["wake_phrases"] = ", ".join(["friday"] + words)
+            self._d["schema"] = 8
         if changed:
             try:
                 self._save()
@@ -304,7 +317,8 @@ class Settings:
 
 
 # Tried in order: the public source repo's dist/ (public since 19 Dec), then the releases repo (if made public).
-DEFAULT_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json",
-                       "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json")
+OLD_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/WindowsAgent/main/dist/latest.json",
+                   "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json")
+# 0.12: the repo is dev129/open-friday; GitHub still serves the old name's raw links, kept as a fallback
+DEFAULT_UPDATE_URLS = ("https://raw.githubusercontent.com/dev129/open-friday/main/dist/latest.json",) + OLD_UPDATE_URLS
 DEFAULT_UPDATE_URL = DEFAULT_UPDATE_URLS[0]
-OLD_UPDATE_URLS = DEFAULT_UPDATE_URLS

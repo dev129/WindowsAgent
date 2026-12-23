@@ -1,12 +1,12 @@
 """How loud the laptop's speakers are right now (Windows Core Audio peak meter, plain comtypes).
 
 0.7.2: the wake word ignores what it "hears" while a video or song is playing, so YouTube can't wake
-Rovy. Every call is safe to fail: no meter means no gate (0.0).
+Friday. Every call is safe to fail: no meter means no gate (0.0).
 
 0.10.1: with earphones the video's sound often goes to a different output than "the default speakers"
 (a Bluetooth headset switches to its hands-free "Headset" output as soon as its mic is open, and that is
 the default *communications* device). The old meter watched only the default media output, saw
-silence, and let the video's speech wake Rovy. Now every active output is watched (the default for
+silence, and let the video's speech wake Friday. Now every active output is watched (the default for
 media, console and communications, plus every other active one), and the loudest counts."""
 from __future__ import annotations
 

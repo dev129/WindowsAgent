@@ -393,7 +393,11 @@ WAKE_STRICT_CONF = 0.9  # 0.10.1: when the speaker meter can't see the outputs
 DECOYS = ("hi", "hey", "okay", "ok", "hello", "hi there", "hey there", "rolling", "roti", "robbie", "ruby", "rocky",
           "honey", "money", "every", "very", "row", "rove", "road", "lovely", "rover", "royal", "high", "hire",
           "the video", "subscribe", "like", "and", "so", "yes", "no", "right", "really", "you know", "actually",
-          "today", "everyone", "guys", "what", "now", "here", "there", "this", "that", "music", "game", "play")
+          "today", "everyone", "guys", "what", "now", "here", "there", "this", "that", "music", "game", "play",
+          # 0.12: the wake word is "friday", an everyday word: these phrases soak it up when said in passing
+          "this friday", "on friday", "next friday", "last friday", "black friday", "friday night", "by friday",
+          "till friday", "every friday", "friday morning", "happy friday", "fried", "fry", "freddy", "finally",
+          "fight", "five", "fire", "frida", "fred")
 
 
 def is_wake_phrase(phrase: str, wake_phrases: list[str]) -> bool:
@@ -419,7 +423,7 @@ def wake_accept(phrase: str, conf: float, wake_phrases: list[str], media_playing
     if conf < min_conf:
         return False
     if p.endswith(" stop"):
-        return True  # "hi rovy stop" works while Rovy itself is talking (that sound is ours)
+        return True  # "hi rovy stop" works while Friday itself is talking (that sound is ours)
     return not media_playing
 
 

@@ -1,4 +1,4 @@
-"""Pure logic behind Rovy's glass UI (no wx, so it is tested on Linux): the Settings form as data,
+"""Pure logic behind Friday's glass UI (no wx, so it is tested on Linux): the Settings form as data,
 saving it back, and the messages sent to the page. The page itself is in web/rovy.html."""
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def schema(st, extra: dict) -> list[dict]:
     def add(sec, key, kind, label, value=None, **kw):
         f.append({"section": sec, "key": key, "kind": kind, "label": label, "value": value, **kw})
 
-    # Settings text is English (UK) from 0.7.0 (his ask); Rovy still talks in the reply language he picks.
+    # Settings text is English (UK) from 0.7.0 (his ask); Friday still talks in the reply language he picks.
     # History (0.7.0: there is no chat panel; older answers are here)
     add("history", "history", "history", "", extra.get("history") or [])
     add("history", "buttons_hist", "buttons", "", None, buttons=[{"id": "history_clear", "label": "Clear history", "danger": True}])
@@ -75,16 +75,16 @@ def schema(st, extra: dict) -> list[dict]:
         {"id": "clear_keys", "label": "Delete saved keys", "danger": True}])
 
     # Apps & speed (0.10, ideas from Freefall)
-    add("apps", "act_mode", "seg", "How Rovy clicks and types", st.act_mode,
+    add("apps", "act_mode", "seg", "How Friday clicks and types", st.act_mode,
         options=opts((("background", "Background"), ("drive", "Drive (real mouse)"))),
         sub="Background presses buttons and fills plain text boxes through Windows itself, so your mouse pointer "
-            "stays where it is (the window Rovy works in may still come to the front). If that can't work, it uses "
+            "stays where it is (the window Friday works in may still come to the front). If that can't work, it uses "
             "the real mouse and puts the pointer back")
     add("apps", "guide_auto", "bool", "\"Kaise karu…\" shows me the way instead of doing it", st.guide_auto,
-        sub="Guide mode: Rovy draws numbered arrows on the screen and explains; it never clicks. Start with \"guide:\" to force it")
+        sub="Guide mode: Friday draws numbered arrows on the screen and explains; it never clicks. Start with \"guide:\" to force it")
     add("apps", "app_notes", "textarea", "Notes for each app (one per line, App: note)", st.app_notes,
         hint="Excel: dates are DD-MM-YYYY\nChrome: open links in a new tab\nWhatsApp: never send without asking me",
-        sub="Up to 10 apps, 5 notes each. A note is sent only while Rovy works in that app. No passwords here")
+        sub="Up to 10 apps, 5 notes each. A note is sent only while Friday works in that app. No passwords here")
     add("apps", "timing_status", "status", "Speed (last 10 AI tasks)", extra.get("timing", "") or "No AI tasks timed yet.")
     add("apps", "note_apps", "info", "", "Say \"again\", \"phir se\" or \"thoda aur\" within 30 seconds to repeat a "
         "quick command: scroll, volume, next/previous song, zoom, back, next tab.")
@@ -100,7 +100,7 @@ def schema(st, extra: dict) -> list[dict]:
     add("voice", "voice_replies", "bool", "Speak replies and reminders aloud", st.voice_replies)
     add("voice", "reply_language", "choice", "Reply language", st.reply_language,
         options=opts((("hinglish", "Hinglish"), ("english", "English"), ("hindi", "Hindi"),
-                      ("auto", "Auto (same as mine)"))), sub="The language Rovy answers you in")
+                      ("auto", "Auto (same as mine)"))), sub="The language Friday answers you in")
     # 0.9 Voice ID
     add("voice", "voiceid_on", "bool", "Voice ID: wake word works only for my voice", st.voiceid_on,
         sub="Needs Set up first. \"hi rovy stop\", typing and the bar are never blocked")
@@ -124,15 +124,15 @@ def schema(st, extra: dict) -> list[dict]:
         hint="e.g. Always open things in Chrome. Keep replies short.")
 
     # Weather & morning brief (0.9)
-    add("brief", "user_name", "text", "What Rovy calls you", st.user_name, hint="e.g. Devansh")
+    add("brief", "user_name", "text", "What Friday calls you", st.user_name, hint="e.g. Devansh")
     add("brief", "weather_city", "text", "City for the weather", st.weather_city)
     add("brief", "brief_time", "text", "Morning brief at (HH:MM, empty = off)", st.brief_time, hint="08:30")
     add("brief", "brief_speak", "bool", "Read the brief aloud", st.brief_speak)
     add("brief", "buttons_brief", "buttons", "", None, buttons=[
         {"id": "weather_now", "label": "Weather now"}, {"id": "brief_now", "label": "Brief now", "primary": True}])
     add("brief", "note_brief", "info", "", "The brief: date, weather, today's Google Calendar and today's reminders, "
-        "once a day at your time (or when Rovy starts later that morning). Weather comes from Open-Meteo, which "
-        "gets only the city's location; no key. Say \"weather\" or \"good morning Rovy\" any time.")
+        "once a day at your time (or when Friday starts later that morning). Weather comes from Open-Meteo, which "
+        "gets only the city's location; no key. Say \"weather\" or \"good morning Friday\" any time.")
 
     # Telegram (0.9)
     add("telegram", "telegram_on", "bool", "Take tasks from my Telegram bot", st.telegram_on)
@@ -152,8 +152,8 @@ def schema(st, extra: dict) -> list[dict]:
     add("calendar", "buttons_cal", "buttons", "", None, buttons=[
         {"id": "cal_client", "label": "Choose OAuth client file (.json)…"}, {"id": "cal_connect", "label": "Connect", "primary": True},
         {"id": "cal_disconnect", "label": "Disconnect"}])
-    add("calendar", "note_cal", "info", "", "You sign in yourself in the browser; Rovy never sees your password. "
-        "Only the calendar.events permission. Rovy asks you to Allow every create, move or delete.")
+    add("calendar", "note_cal", "info", "", "You sign in yourself in the browser; Friday never sees your password. "
+        "Only the calendar.events permission. Friday asks you to Allow every create, move or delete.")
 
     # MCP
     add("mcp", "mcp_status", "status", "Servers", extra.get("mcp_status", ""))
@@ -167,9 +167,9 @@ def schema(st, extra: dict) -> list[dict]:
         "read-only asks you to Allow every call.")
 
     # System access
-    add("system", "system_tools", "bool", "Let Rovy delete files and run commands", st.system_tools,
+    add("system", "system_tools", "bool", "Let Friday delete files and run commands", st.system_tools,
         sub="Every time: your Allow first, then Windows' admin prompt")
-    add("system", "screen_read", "bool", "Screen access: Rovy may read the window you're working in", st.screen_read,
+    add("system", "screen_read", "bool", "Screen access: Friday may read the window you're working in", st.screen_read,
         sub="Needed for tasks inside apps. Password, payment and bank screens are never read")
     add("system", "note_sys", "info", "", "Without asking: reading folders, finding files, opening apps.\n"
         "Asks every time (Allow, then Windows' admin prompt): deleting files (they go to the Recycle Bin), PowerShell or "
@@ -185,17 +185,17 @@ def schema(st, extra: dict) -> list[dict]:
     add("look", "glass_alpha", "slider", "Glass opacity", st.glass_alpha, min=20, max=95,
         sub="Lower = more of the background shows through")
     add("look", "fast_on_battery", "bool", "Fast mode on battery (solid as soon as you unplug)", st.fast_on_battery)
-    add("look", "edge_glow", "bool", "Glow round the screen edges while Rovy works", st.edge_glow,
-        sub="A thin line like Google Assistant's; amber means Rovy needs your Allow")
+    add("look", "edge_glow", "bool", "Glow round the screen edges while Friday works", st.edge_glow,
+        sub="A thin line like Google Assistant's; amber means Friday needs your Allow")
     add("look", "accent", "swatches", "Accent colour", st.accent,
         options=[{"v": k, "label": k, "c1": a, "c2": b} for k, (a, b) in ACCENTS.items()], sub="Colour of the orb and buttons")
     add("look", "home_view", "bool", "Open the calm blue Home from the tray", st.home_view,
-        sub="Transcript, Rovy's orb and your laptop's health in one window; off = Settings opens instead")
-    add("look", "mini_orb", "bool", "Small orb in the corner while Rovy works", st.mini_orb)
-    add("look", "ai_cursor", "bool", "Show a blue ring where Rovy clicks or types", st.ai_cursor)
-    add("look", "safe_drawing", "bool", "Safe drawing (use this if Rovy's window turns black)", st.safe_drawing,
-        sub="No graphics-card effects, solid look; takes effect when Rovy restarts")
-    add("look", "note_look", "info", "", "If Windows' \"Transparency effects\" are off, Rovy stays solid by itself.")
+        sub="Transcript, Friday's orb and your laptop's health in one window; off = Settings opens instead")
+    add("look", "mini_orb", "bool", "Small orb in the corner while Friday works", st.mini_orb)
+    add("look", "ai_cursor", "bool", "Show a blue ring where Friday clicks or types", st.ai_cursor)
+    add("look", "safe_drawing", "bool", "Safe drawing (use this if Friday's window turns black)", st.safe_drawing,
+        sub="No graphics-card effects, solid look; takes effect when Friday restarts")
+    add("look", "note_look", "info", "", "If Windows' \"Transparency effects\" are off, Friday stays solid by itself.")
 
     # Updates
     add("updates", "auto_update", "bool", "Install updates automatically", st.auto_update)
@@ -213,14 +213,14 @@ def schema(st, extra: dict) -> list[dict]:
     add("diagnostics", "diag_report", "report", "", extra.get("diag_report") or "Press Run check-up.")
 
     # About
-    add("about", "about", "info", "", f"Rovy {extra.get('version', '')} · Gemini brain · your laptop, your rules. "
-        "Logins, passwords, OTPs and payments are always yours: Rovy stops and doesn't read the screen.")
-    add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space too) · \"Hi Rovy\" = talk · Ctrl+Alt+Q = stop · "
+    add("about", "about", "info", "", f"Friday {extra.get('version', '')} · Gemini brain · your laptop, your rules. "
+        "Logins, passwords, OTPs and payments are always yours: Friday stops and doesn't read the screen.")
+    add("about", "hotkeys", "info", "", "Alt+Space = type bar (Ctrl+Alt+Space too) · \"Friday\" = talk · Ctrl+Alt+Q = stop · "
         "Esc twice = stop · mouse to the top-left corner = emergency stop")
     add("about", "buttons_about", "buttons", "", None, buttons=[{"id": "welcome_again", "label": "Run first-start setup again"},
                                                                 {"id": "classic_settings", "label": "Old settings window"},
                                                                 {"id": "use_classic", "label": "Use the old plain windows"},
-                                                                {"id": "quit", "label": "Quit Rovy", "danger": True}])
+                                                                {"id": "quit", "label": "Quit Friday", "danger": True}])
     return f
 
 
@@ -280,7 +280,7 @@ def apply(st, values: dict) -> dict:
 
 
 def header(version: str, update_note: str) -> dict:
-    """Top of the Settings window: "Rovy" and "v0.7.0 · up to date ✓" (or the update note)."""
+    """Top of the Settings window: "Friday" and "v0.7.0 · up to date ✓" (or the update note)."""
     note = (update_note or "").strip()
     if not note or note.startswith(("Abhi ", "Now ")) or "latest" in note.lower() or "up to date" in note.lower():
         status = "up to date ✓"
@@ -288,7 +288,7 @@ def header(version: str, update_note: str) -> dict:
         status = "just updated ✓"
     else:
         status = note[:40]
-    return {"name": "Rovy", "version": f"v{version}", "status": status}
+    return {"name": "Friday", "version": f"v{version}", "status": status}
 
 
 def look(st, dark: bool, glass: bool) -> dict:

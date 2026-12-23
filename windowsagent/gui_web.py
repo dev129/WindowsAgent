@@ -1,4 +1,4 @@
-"""Rovy's glass windows: wx frames that host one Edge WebView2 page each (web/rovy.html), plus the
+"""Friday's glass windows: wx frames that host one Edge WebView2 page each (web/rovy.html), plus the
 tray icon. 0.7.0: no chat panel. The pill at the top center is also the Alt+Space type bar, the main
 window is Settings (with History), and Host (hidden) keeps the old ChatFrame methods so the app logic
 in gui.AgentApp stays the same for both UIs. If WebView2 is missing, gui.py falls back to the old windows."""
@@ -224,7 +224,7 @@ class PillFrame(WebFrame):
         self.answer = ""      # the last answer, shown under the bar / pill
         self.error = False
         self._hide_call = None
-        self.dismissed = False  # he pressed ✕: stay hidden until he calls Rovy again (or an Allow card)
+        self.dismissed = False  # he pressed ✕: stay hidden until he calls Friday again (or an Allow card)
         self.Bind(wx.EVT_ACTIVATE, self._on_activate)
 
     def on_action(self, m):
@@ -375,7 +375,7 @@ class PillFrame(WebFrame):
         if mode == "done" and self.app.loop.running:
             mode = "working"
         if mode == "listening":
-            self.dismissed = False  # he called Rovy
+            self.dismissed = False  # he called Friday
         if mode == "listening" and self.mode != "listening":
             self.text = ""  # a new turn: clear the last transcript
         self.mode, self.title = mode, f"{APP_NAME} · {status.rstrip('.…')}"
@@ -496,7 +496,7 @@ class SettingsFrame(WebFrame):
         elif a == "minimize":
             self.Iconize(True)  # "–" minimises to the taskbar; ✕ closes to the tray
         elif a in ("close", "hide"):
-            self.Destroy()  # frees the WebView's memory; Rovy keeps running in the tray
+            self.Destroy()  # frees the WebView's memory; Friday keeps running in the tray
         elif a == "action":
             self.app.settings_action(str(m.get("id")), m.get("values") or {}, self)
         elif a == "history":
@@ -510,7 +510,7 @@ class SettingsFrame(WebFrame):
 
 
 class HomeFrame(WebFrame):
-    """0.9: the calm blue HUD, the main window's Home (tray click). Transcript left, Rovy's orb in the
+    """0.9: the calm blue HUD, the main window's Home (tray click). Transcript left, Friday's orb in the
     middle, system panel right, a command bar below. Settings opens from the ⚙ button."""
     RADIUS = 18
 
@@ -546,7 +546,7 @@ class HomeFrame(WebFrame):
 
 
 class OrbFrame(WebFrame):
-    """0.9: the small corner orb (Settings > Look). Shows while Rovy listens, works or talks."""
+    """0.9: the small corner orb (Settings > Look). Shows while Friday listens, works or talks."""
     RADIUS = 26
 
     def __init__(self, app):
@@ -573,7 +573,7 @@ class OrbFrame(WebFrame):
 
 
 class Tray(wx.adv.TaskBarIcon):
-    """Rovy keeps running here when the windows are closed. Quit is the only way to stop it."""
+    """Friday keeps running here when the windows are closed. Quit is the only way to stop it."""
     def __init__(self, app):
         super().__init__()
         self.IDS = {k: wx.NewIdRef() for k in ("open", "bar", "wake", "history", "diagnose", "update", "autostart", "quit",

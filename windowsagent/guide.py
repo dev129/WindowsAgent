@@ -1,5 +1,5 @@
 """0.10 guide mode (idea from Freefall): "how do I…" about the screen or an app gets arrows and
-labels drawn on the screen plus the steps in words. Rovy never acts in this mode."""
+labels drawn on the screen plus the steps in words. Friday never acts in this mode."""
 from __future__ import annotations
 
 import re

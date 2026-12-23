@@ -1,4 +1,4 @@
-"""Start menu and desktop shortcuts, so Windows Search finds "Rovy" (no admin needed:
+"""Start menu and desktop shortcuts, so Windows Search finds "Friday" (no admin needed:
 the Start menu entry goes in your own %APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs)."""
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-NAME = "Rovy"
-OLD_NAMES = ("WindowsAgent",)
+NAME = "Friday"
+OLD_NAMES = ("WindowsAgent", "Rovy")  # 0.6.0 and 0.12 renames
 ICON = Path(__file__).resolve().parent / "assets" / "icon.ico"
 DESCRIPTION = "Hinglish voice assistant that works your laptop"
 
@@ -54,7 +54,7 @@ def ensure_start_menu(cmd: list[str], settings, run=subprocess.run) -> str | Non
             pass
     if make(lnk, cmd, run):
         settings._set("start_menu_target", key)
-        return "Rovy ab Start menu aur Windows search mein hai (Win dabao, \"Rovy\" likho)."
+        return "Friday ab Start menu aur Windows search mein hai (Win dabao, \"Friday\" likho)."
     return None
 
 

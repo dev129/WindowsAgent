@@ -1,4 +1,4 @@
-"""Glass look for Rovy's windows (Windows only, plain ctypes; every call is safe to fail).
+"""Glass look for Friday's windows (Windows only, plain ctypes; every call is safe to fail).
 
 How it works: the WebView inside has a transparent background and a blur is put behind the window
 (SetWindowCompositionAttribute accent "blur behind", Windows 10 1803+ and 11). Tested on Windows CI:

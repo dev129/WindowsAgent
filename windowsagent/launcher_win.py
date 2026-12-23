@@ -1,4 +1,4 @@
-"""Rovy 0.8 type bar, the Windows part: Start menu apps, Settings pages, a few commands, and files from
+"""Friday 0.8 type bar, the Windows part: Start menu apps, Settings pages, a few commands, and files from
 Windows' own search index (no indexer of our own, so nothing extra runs on the laptop)."""
 from __future__ import annotations
 
@@ -49,18 +49,18 @@ SETTINGS = [  # (name, ms-settings uri, extra words)
     ("About this PC", "ms-settings:about", "system info ram"),
 ]
 
-COMMANDS = [  # (name, action, subtitle); restart/shutdown go to Rovy, which asks first
+COMMANDS = [  # (name, action, subtitle); restart/shutdown go to Friday, which asks first
     ("Lock", "lock", "Lock the laptop"),
-    ("Sleep", "ask:laptop sleep karo", "Rovy asks first"),
-    ("Restart", "ask:laptop restart karo", "Rovy asks first"),
-    ("Shut down", "ask:laptop shut down karo", "Rovy asks first"),
+    ("Sleep", "ask:laptop sleep karo", "Friday asks first"),
+    ("Restart", "ask:laptop restart karo", "Friday asks first"),
+    ("Shut down", "ask:laptop shut down karo", "Friday asks first"),
     ("Recycle Bin", "open:shell:RecycleBinFolder", "Open"),
     ("Downloads", "open:shell:Downloads", "Folder"),
     ("Documents", "open:shell:Personal", "Folder"),
     ("Task Manager", "open:taskmgr.exe", "App"),
     ("Control Panel", "open:control.exe", "App"),
-    ("Rovy Settings", "rovy:settings", "Rovy"),
-    ("Rovy Diagnose", "rovy:diagnose", "Rovy check-up"),
+    ("Friday Settings", "rovy:settings", "Friday"),
+    ("Friday Diagnose", "rovy:diagnose", "Friday check-up"),
 ]
 
 

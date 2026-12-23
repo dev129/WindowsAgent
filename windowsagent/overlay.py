@@ -96,7 +96,7 @@ class OverlayWindow:  # pragma: no cover - Windows + wx
     def _make(self):
         wx = self.wx
         from . import winapi as W
-        f = wx.Frame(None, title="Rovy drawing",
+        f = wx.Frame(None, title="Friday drawing",
                      style=wx.FRAME_NO_TASKBAR | wx.STAY_ON_TOP | wx.BORDER_NONE)
         f.SetBackgroundColour(wx.Colour(*KEY))
         f.SetBackgroundStyle(wx.BG_STYLE_PAINT)

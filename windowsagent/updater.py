@@ -42,7 +42,7 @@ def _get(url: str, limit: int = 50_000_000) -> bytes:  # noqa: D401
     host = (urlsplit(url).hostname or "").lower()
     if urlsplit(url).scheme != "https" or host not in ALLOWED_HOSTS:
         raise ValueError(f"Refusing to download from {host or url}")
-    req = urllib.request.Request(url, headers={"User-Agent": "Rovy-updater"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Friday-updater"})
     with urllib.request.urlopen(req, timeout=300) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
@@ -105,7 +105,7 @@ def can_full_update() -> bool:
     return not getattr(sys, "frozen", False) and (top / "python").is_dir() and (top / "app" / "run.pyw").exists()
 
 
-ZIP_TOPS = ("Rovy/", "WindowsAgent/")  # 0.6.0+ zips use Rovy/, older ones WindowsAgent/
+ZIP_TOPS = ("Rovy/", "Friday/", "WindowsAgent/")  # 0.6.0-0.12 zips use Rovy/ (kept so 0.11 can update), older WindowsAgent/
 
 
 def zip_top(names: list[str]) -> str:
@@ -163,7 +163,7 @@ def prepare_full(info: dict) -> Path:
         shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
     zf.extractall(stage)
-    script = Path(tempfile.gettempdir()) / "Rovy-update.cmd"
+    script = Path(tempfile.gettempdir()) / "Friday-update.cmd"
     script.write_text(swap_script(os.getpid(), top, stage, inner.rstrip("/")), "utf-8")
     return script
 
@@ -172,7 +172,7 @@ INSTALLER_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{A2176810-
 
 
 def sync_installed_version(v: str, root: Path | None = None) -> bool:
-    """When Rovy was installed with the installer (or winget), keep the version that Windows and winget see
+    """When Friday was installed with the installer (or winget), keep the version that Windows and winget see
     equal to the running one after a self-update, so `winget upgrade` doesn't offer the same version again."""
     if sys.platform != "win32":
         return False
@@ -184,7 +184,7 @@ def sync_installed_version(v: str, root: Path | None = None) -> bool:
             if not loc or Path(loc).resolve() != here:
                 return False  # another copy (e.g. the portable zip) updated itself: not the installed one
             winreg.SetValueEx(k, "DisplayVersion", 0, winreg.REG_SZ, v)
-            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Rovy")
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, "Friday")
         return True
     except OSError:
         return False

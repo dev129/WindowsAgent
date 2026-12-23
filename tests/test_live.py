@@ -362,7 +362,7 @@ def test_update_url_list(tmp_path):
     from windowsagent import updater
     from windowsagent.config import DEFAULT_UPDATE_URLS, Settings
     s = Settings(tmp_path)
-    assert s.update_urls == list(DEFAULT_UPDATE_URLS) and "dev129/WindowsAgent/main/dist" in s.update_urls[0]
+    assert s.update_urls == list(DEFAULT_UPDATE_URLS) and "dev129/open-friday/main/dist" in s.update_urls[0]
     calls = []
 
     def get(u):
@@ -384,7 +384,7 @@ def test_settings_migrate_update_url(tmp_path):
         "https://raw.githubusercontent.com/dev129/WindowsAgent-releases/main/latest.json"}))
     s = Settings(tmp_path)
     s.migrate()
-    assert len(s.update_urls) == 2
+    assert len(s.update_urls) == 3
 
 
 def test_shortcut_script():
@@ -405,7 +405,7 @@ def test_ensure_start_menu(tmp_path, monkeypatch):
 
     def run(args, **kw):
         ran.append(args)
-        lnk = shortcuts.start_menu_dir() / "Rovy.lnk"
+        lnk = shortcuts.start_menu_dir() / "Friday.lnk"
         lnk.write_text("x")
         return type("R", (), {"returncode": 0})()
     cmd = ["C:/py/pythonw.exe", "C:/app/run.pyw"]

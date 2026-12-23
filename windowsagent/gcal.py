@@ -149,7 +149,7 @@ class GoogleAuth:
                 q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 box.update({k: v[0] for k, v in q.items()})
                 ok = "code" in q
-                msg = ("Rovy is connected to Google Calendar. You can close this tab."
+                msg = ("Friday is connected to Google Calendar. You can close this tab."
                        if ok else "Google sign-in did not finish. You can close this tab and try again.")
                 body = f"<html><body style='font-family:sans-serif'><h3>{msg}</h3></body></html>".encode()
                 self.send_response(200)

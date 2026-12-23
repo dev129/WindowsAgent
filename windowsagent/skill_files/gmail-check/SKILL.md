@@ -2,7 +2,7 @@
 name: gmail-check
 description: Check or read Gmail / email inbox, new mails, unread mail, kisi ka mail aaya kya (mail check karo, inbox dekho, email padho)
 ---
-Rovy has no mail connector and needs none (no MCP): Gmail is read in the browser.
+Friday has no mail connector and needs none (no MCP): Gmail is read in the browser.
 1. open_url https://mail.google.com/mail/u/0/#inbox (it opens in the default browser, where he is usually signed in).
 2. read_screen. If a Google sign-in page, password or 2-step verification shows, stop and hand off: he signs in himself, then says continue. Never type a password or code.
 3. The inbox list is enough for a check: read sender, subject and the short preview of the newest mails. Don't open every mail. Big pages are cut to the first part; scroll once at most if he asked for more.

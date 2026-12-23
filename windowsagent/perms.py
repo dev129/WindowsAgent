@@ -1,8 +1,8 @@
-"""First start (0.7.0): what Windows allows today, so Rovy can ask instead of assuming.
+"""First start (0.7.0): what Windows allows today, so Friday can ask instead of assuming.
 
 Microphone: Windows' own privacy switches ("Microphone access" and "Let desktop apps access your
-microphone"). Rovy can't turn them on; it shows their state and opens the Settings page.
-Screen access is Rovy's own consent (settings.screen_read / settings.screenshots)."""
+microphone"). Friday can't turn them on; it shows their state and opens the Settings page.
+Screen access is Friday's own consent (settings.screen_read / settings.screenshots)."""
 from __future__ import annotations
 
 import sys
@@ -54,7 +54,7 @@ LANG_CHOICES = (("hinglish", "Hinglish", "\"Ho gaya, Chrome left mein hai.\""),
                 ("auto", "Auto", "Answers in whatever language you use"))
 SCREEN_CHOICES = (("window", "Read the window I'm working in", "Button and text names only. Recommended."),
                   ("screenshots", "Read the window and send screenshots", "More accurate on charts and pictures; costs a bit more."),
-                  ("off", "Not now", "Rovy only does quick commands, files and Calendar; it won't work inside apps."))
+                  ("off", "Not now", "Friday only does quick commands, files and Calendar; it won't work inside apps."))
 
 
 def screen_choice(st) -> str:

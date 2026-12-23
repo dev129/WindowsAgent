@@ -1,7 +1,7 @@
-"""Rovy 0.8: the Flow Launcher style type bar, the pure part (no Windows calls, tested on Linux).
+"""Friday 0.8: the Flow Launcher style type bar, the pure part (no Windows calls, tested on Linux).
 
 Idea from Flow Launcher (github.com/Flow-Launcher/Flow.Launcher, MIT): results as you type, a fuzzy match
-plus "how often you picked it", keyboard only, a few action keywords. Written fresh in Python for Rovy;
+plus "how often you picked it", keyboard only, a few action keywords. Written fresh in Python for Friday;
 no Flow code is used. launcher_win.py supplies the apps, settings and files on Windows."""
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def _initials(q: str, words: list[tuple[int, str]]) -> list[int] | None:
 
 
 class Picks:
-    """How often he opened each result (%APPDATA%\\Rovy\\picks.json); used to rank."""
+    """How often he opened each result (%APPDATA%\\Friday\\picks.json); used to rank."""
 
     def __init__(self, path: Path | None):
         self.path = path
@@ -179,7 +179,7 @@ def parse_keyword(text: str) -> tuple[str, str]:
 
 
 def looks_like_request(text: str) -> bool:
-    """A sentence for Rovy (Gemini), not a name to look up: 4+ words, or a doing-word like karo / bhejo / check."""
+    """A sentence for Friday (Gemini), not a name to look up: 4+ words, or a doing-word like karo / bhejo / check."""
     words = re.findall(r"[a-zA-Z\u0900-\u097F']+", text.lower())
     if len(words) >= 4:
         return True
@@ -236,7 +236,7 @@ def is_expression(text: str) -> bool:
 # ------------------------------------------------------------------ building the rows
 
 def ask_item(text: str) -> Item:
-    return Item("ask", "ask", f'Ask Rovy: "{text[:60]}"', "Gemini does it for you", text, "✦", "#7950f2")
+    return Item("ask", "ask", f'Ask Friday: "{text[:60]}"', "Gemini does it for you", text, "✦", "#7950f2")
 
 
 def web_item(engine: str, text: str) -> Item:

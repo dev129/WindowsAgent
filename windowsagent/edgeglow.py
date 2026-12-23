@@ -1,4 +1,4 @@
-"""Edge glow (0.7.0): a thin glowing strip along all four screen edges while Rovy listens, thinks,
+"""Edge glow (0.7.0): a thin glowing strip along all four screen edges while Friday listens, thinks,
 speaks or works, like Google Assistant. Amber while it waits for his Allow.
 
 Four small layered windows (one per edge) with per-pixel alpha (UpdateLayeredWindow): they never take
@@ -120,7 +120,7 @@ class EdgeGlow:  # pragma: no cover - Windows + wx
             return
         try:
             self._build(state)
-        except Exception:  # noqa: BLE001 - the glow is decoration; never break Rovy over it
+        except Exception:  # noqa: BLE001 - the glow is decoration; never break Friday over it
             self.failed = True
             self.state = "off"
             return
@@ -164,7 +164,7 @@ class _Strip:  # pragma: no cover - Windows
         from ctypes import wintypes
         import wx
         self.ct, self.wt = ctypes, wintypes
-        self.frame = wx.Frame(None, title="Rovy glow", size=(10, 10),
+        self.frame = wx.Frame(None, title="Friday glow", size=(10, 10),
                               style=wx.FRAME_NO_TASKBAR | wx.STAY_ON_TOP | wx.BORDER_NONE | wx.FRAME_TOOL_WINDOW)
         self.hwnd = self.frame.GetHandle()
         u = self.user32 = ctypes.WinDLL("user32", use_last_error=True)

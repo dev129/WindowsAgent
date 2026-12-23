@@ -1,4 +1,4 @@
-"""Rovy 0.8: the Flow Launcher style type bar (pure parts)."""
+"""Friday 0.8: the Flow Launcher style type bar (pure parts)."""
 from __future__ import annotations
 
 import sys
@@ -63,7 +63,7 @@ def test_results_rows():
     r = L.results("note", APPS)
     assert r[0].title == "Notepad" and r[-1].kind == "ask"
     r = L.results("mera latest mail check karo", APPS)
-    assert r[0].kind == "ask" and r[0].target == "mera latest mail check karo"  # Enter = ask Rovy, like before
+    assert r[0].kind == "ask" and r[0].target == "mera latest mail check karo"  # Enter = ask Friday, like before
     r = L.results("12*7", APPS)
     assert r[0].kind == "calc" and r[0].title == "84"
     assert L.results("g gate 2027", APPS)[0].target.startswith("https://www.google.com/search?q=gate+2027")
@@ -72,7 +72,7 @@ def test_results_rows():
     r = L.results("f ecg", APPS, files=files)
     assert r[0].kind == "file" and r[-1].kind == "ask"
     assert L.results("", APPS) == []
-    assert L.results("zzzz", APPS)[0].kind == "ask"  # nothing found: Enter asks Rovy
+    assert L.results("zzzz", APPS)[0].kind == "ask"  # nothing found: Enter asks Friday
     assert all(len(L.results(q, APPS)) <= L.MAX_ROWS + 1 for q in ("a", "e", "o"))
 
 
@@ -87,8 +87,8 @@ def test_settings_and_commands():
     assert L.rank("wifi", items)[0].title == "Wi-Fi"
     assert L.rank("dark mode", items)[0].title == "Colors"  # found by its extra words
     names = {i.title for i in items}
-    assert {"Lock", "Restart", "Rovy Diagnose"} <= names
-    assert next(i for i in items if i.title == "Restart").target.startswith("ask:")  # Rovy asks first
+    assert {"Lock", "Restart", "Friday Diagnose"} <= names
+    assert next(i for i in items if i.title == "Restart").target.startswith("ask:")  # Friday asks first
 
 
 def test_shortcut_apps(tmp_path):

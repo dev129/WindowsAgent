@@ -1,7 +1,7 @@
 """System access (0.7.0), human in the loop.
 
 Reading folders is free. Deleting files and running PowerShell / cmd commands always go:
-  1. Allow card in Rovy with the exact paths or command (agent.approve, kind "admin"), then
+  1. Allow card in Friday with the exact paths or command (agent.approve, kind "admin"), then
   2. Windows' own admin prompt (UAC), which he answers himself (ShellExecuteEx verb "runas").
 No answer, "Mat karo" or "No" on the Windows prompt = nothing runs.
 Deletes go to the Recycle Bin. A short list of system places and security-weakening commands are
@@ -150,7 +150,7 @@ def protected_reason(path: str, env: dict | None = None, own_dirs: tuple[str, ..
     for own in own_dirs:
         o = _norm(own)
         if n == o or n.startswith(o + "\\") or o.startswith(n + "\\"):
-            return "Rovy's own files"
+            return "Friday's own files"
     return ""
 
 
@@ -270,7 +270,7 @@ def summarize_delete(output: str) -> tuple[int, int, int]:
 
 class Elevated:
     """Runs a PowerShell script as admin through Windows' own UAC prompt and returns its output.
-    work_dir holds the throw-away script/output files (a random folder under %APPDATA%\\Rovy)."""
+    work_dir holds the throw-away script/output files (a random folder under %APPDATA%\\Friday)."""
 
     def __init__(self, work_dir: Path):
         self.work_dir = Path(work_dir)

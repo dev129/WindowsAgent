@@ -75,7 +75,7 @@ def report(label):
         print("  PROC", p["ProcessId"], "parent", p["ParentProcessId"], (p.get("CommandLine") or "")[-90:])
     for w in windows(pids):
         print("  WIN", w)
-    for log in sorted((appdata / "Rovy").glob("*.log")) if (appdata / "Rovy").exists() else []:
+    for log in [f for name in ("Rovy", "Friday") if (appdata / name).exists() for f in sorted((appdata / name).glob("*.log"))]:
         print("  LOG", log.name, log.read_text("utf-8", "replace")[-1500:])
     return ps, windows(pids)
 
@@ -96,7 +96,7 @@ print("He clicks Rovy in the Start menu")
 subprocess.Popen([str(pyw), str(app / "app" / "run.pyw")], env=env, cwd=str(app / "app"))
 time.sleep(12)
 ps, ws = report("after Start menu click")
-visible = [w for w in ws if w[2] and w[1] in ("Rovy",)]
+visible = [w for w in ws if w[2] and w[1] in ("Rovy", "Friday")]  # 0.12: the app is called Friday
 res = {"from": start_version, "version": version(), "processes_after_update": running_after_update, "processes_now": len(ps),
        "visible_rovy_windows": visible}
 print("RESTART_RESULT", json.dumps(res))

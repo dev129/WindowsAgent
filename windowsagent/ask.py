@@ -54,7 +54,7 @@ def strip_force(text: str) -> str:
 
 # --------------------------------------------------------------------------------- web helpers
 
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Rovy/0.9"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Friday/0.9"
 
 
 @dataclass
@@ -181,7 +181,7 @@ def page_text(raw: str, limit: int = 6000) -> str:
 
 # --------------------------------------------------------------------------------- answering
 
-ASK_PROMPT = """You are Rovy, a friendly assistant on the user's Windows laptop. Answer the user's question directly.
+ASK_PROMPT = """You are Friday, a friendly assistant on the user's Windows laptop. Answer the user's question directly.
 - Keep it short: 2-6 sentences, or a short list. It is shown in a small bar and may be read aloud.
 - For anything recent, changing, or that you are not sure of, call web_search first, then read_page on the best
   result if the snippets are not enough. Say where the answer came from (site name) in a few words.

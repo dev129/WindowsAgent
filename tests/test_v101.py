@@ -1,4 +1,4 @@
-"""0.10.1: a video on the laptop speakers must not wake Rovy."""
+"""0.10.1: a video on the laptop speakers must not wake Friday."""
 from __future__ import annotations
 
 import io
