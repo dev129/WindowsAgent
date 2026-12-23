@@ -29,6 +29,9 @@ jobs:
           - from: "0.10.1"
             zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/f009b4b/dist/Rovy-0.10.1-portable.zip"
             dir: "Rovy"
+          - from: "0.11.0"
+            zip: "https://raw.githubusercontent.com/dev129/WindowsAgent/cafd82e/dist/Rovy-0.11.0-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - name: Get the ${{ matrix.from }} portable app
