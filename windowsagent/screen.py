@@ -140,9 +140,9 @@ class Screen:
         if self.url:
             head.append(f"URL: {safety.mask_secrets(self.url)}")
         head.append(f"View size: {vw}x{vh} (coordinates below are in this view)")
-        lines = []
-        for e in self.elements:
-            lines.append(self._line(e))
+        lines, dropped = compact_lines(self, [(e, self._line(e)) for e in self.elements])
+        if dropped:
+            lines.append(f"({dropped} repeated or off-window items left out)")
         if self.truncated:
             lines.append(f"(+{self.truncated} more elements not listed; scroll or use a more specific step)")
         if not lines:
@@ -194,3 +194,63 @@ def keep_element(ctype: str, name: str, value: str, focusable: bool, patterns: f
     if ctype in SKIP_UNNAMED:
         return bool(patterns & {"invoke", "toggle", "selection_item"})
     return focusable
+
+
+# 1.0 (idea from OmniRoute): send Gemini a shorter screen. Buttons, fields and focused items are never dropped;
+# only very long lists are cut (with a "scroll to see them" line).
+LIST_RUN_MAX = 40     # longest run of list rows kept as is
+TEXT_LABEL_MAX = 80   # plain Text gets a shorter label than buttons/fields
+
+
+def _off_window(screen: "Screen", e: UiElement) -> bool:
+    l, t, r, b = e.rect
+    wl, wt, wr, wb = screen.rect
+    return r <= wl or l >= wr or b <= wt or t >= wb
+
+
+def compact_lines(screen: "Screen", items: list[tuple[UiElement, str]]) -> tuple[list[str], int]:
+    """Drops (a) elements entirely outside the window, (b) plain Text/Image that only repeats the name of the
+    interactive element it sits inside, (c) exact repeats of a non-interactive line, and cuts long runs of
+    list rows. Focused, editable and interactive elements are always kept. Returns (lines, dropped)."""
+    out: list[str] = []
+    dropped = 0
+    seen_plain: set[tuple[str, str, str]] = set()
+    interactive = [e for e, _ in items if e.ctype in INTERACTIVE]
+    run_kind, run_len, run_cut = "", 0, 0
+    for e, line in items:
+        keep_always = e.focused or e.editable or e.ctype in INTERACTIVE
+        if not keep_always and _off_window(screen, e):
+            dropped += 1
+            continue
+        if not keep_always and e.ctype in ("Text", "Image") and e.name:
+            nm = e.name.strip().lower()
+            inside = any(i.name.strip().lower() == nm and i.rect[0] <= e.rect[0] and i.rect[1] <= e.rect[1]
+                         and i.rect[2] >= e.rect[2] and i.rect[3] >= e.rect[3] for i in interactive)
+            if inside:
+                dropped += 1
+                continue
+            key = (e.ctype, nm, (e.value or "").strip().lower())
+            if key in seen_plain:
+                dropped += 1
+                continue
+            seen_plain.add(key)
+            if len(e.name) > TEXT_LABEL_MAX:
+                line = line.replace(safety.mask_secrets(e.name)[:MAX_LABEL], safety.mask_secrets(e.name)[:TEXT_LABEL_MAX] + "…", 1)
+        if e.ctype in ("ListItem", "DataItem", "TreeItem") and not e.focused and not e.selected:
+            if run_kind == e.ctype:
+                run_len += 1
+            else:
+                if run_cut:
+                    out.append(f"(+{run_cut} more rows like these; scroll to see them)")
+                run_kind, run_len, run_cut = e.ctype, 1, 0
+            if run_len > LIST_RUN_MAX:
+                run_cut += 1
+                continue
+        else:
+            if run_cut:
+                out.append(f"(+{run_cut} more rows like these; scroll to see them)")
+            run_kind, run_len, run_cut = "", 0, 0
+        out.append(line)
+    if run_cut:
+        out.append(f"(+{run_cut} more rows like these; scroll to see them)")
+    return out, dropped

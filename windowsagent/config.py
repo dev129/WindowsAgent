@@ -249,6 +249,13 @@ class Settings:
     act_mode = property(lambda s: s._get("act_mode", "background") if s._get("act_mode", "background") in ("background", "drive")
                         else "background", lambda s, v: s._set("act_mode", v if v in ("background", "drive") else "background"))
     guide_auto = property(lambda s: bool(s._get("guide_auto", True)), lambda s, v: s._set("guide_auto", bool(v)))
+    known_topics = property(lambda s: str(s._get("known_topics", ""))[:3000], lambda s, v: s._set("known_topics", str(v or "")[:3000]))
+    phonebox_on = property(lambda s: bool(s._get("phonebox_on", False)), lambda s, v: s._set("phonebox_on", bool(v)))
+    phonebox_url = property(lambda s: str(s._get("phonebox_url", "http://127.0.0.1:8765/api/codex/mcp")),
+                            lambda s, v: s._set("phonebox_url", str(v or "").strip()))
+    meeting_brief_min = property(lambda s: max(0, min(60, int(s._get("meeting_brief_min", 10) or 0))),
+                                 lambda s, v: s._set("meeting_brief_min", max(0, min(60, int(v or 0)))))
+    voice_typing = property(lambda s: bool(s._get("voice_typing", True)), lambda s, v: s._set("voice_typing", bool(v)))
     app_notes = property(lambda s: str(s._get("app_notes", ""))[:4000], lambda s, v: s._set("app_notes", str(v or "")[:4000]))
     weather_city = property(lambda s: str(s._get("weather_city", "Jaipur")).strip()[:60] or "Jaipur",
                             lambda s, v: s._set("weather_city", str(v).strip()[:60] or "Jaipur"))

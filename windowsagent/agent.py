@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Callable, Protocol
 
 from . import appnotes, backup, guide as guide_mod, secrets_mask, timing
+from . import known as known_mod, lessons as lessons_mod
 from . import overlay as overlay_mod
 from . import gate as G
 from . import reminders as R
@@ -107,6 +108,7 @@ class AgentLoop:
         self.raw_gate = gate
         self.gate = _WatchedGate(gate, self)
         self.arranger, self.memory, self.reminders, self.skills = arranger, memory, reminder_store, skills
+        self.lessons = None  # 1.0: lessons.Lessons, set by the app
         self.interrupt = interrupt
         self.calendar = calendar
         self.mcp = mcp
@@ -283,7 +285,9 @@ class AgentLoop:
                         finished = True
                         summary, ok = str(inp.get("summary") or "Done."), bool(inp.get("success", True))
                         continue
+                    before = self.last_screen
                     r = self.timed_execute(name, inp)
+                    self._learn(name, inp, before, r)
                     results.append(_tool_result(tu["id"], r.text, r.image_b64, r.is_error))
                 if finished:
                     return
@@ -398,6 +402,9 @@ class AgentLoop:
         extra = [tools.language_rule(self.settings.reply_language)]
         if self.settings.speed == "fast":
             extra.append(tools.SPEED_RULE)
+        k = known_mod.rule(getattr(self.settings, "known_topics", "") or "")
+        if k:
+            extra.append(k)
         custom = tools.custom_rule(self.settings.custom_instructions)
         if custom:
             extra.append(custom)
@@ -639,7 +646,11 @@ class AgentLoop:
             self._acted(dev)
             if not typed:
                 return after(f"Could not type into [{el.id}]. Try clicking it first.", 0.2)
-            return after(f"Typed into [{el.id}]." + (" Pressed Enter." if enter else ""), 0.5)
+            r = after(f"Typed into [{el.id}]." + (" Pressed Enter." if enter else ""), 0.5)
+            check = self._check_typed(el, text, enter)
+            if check:
+                r = Result(check + "\n" + r.text, r.image_b64, r.is_error)
+            return r
 
         if name == "press_keys":
             keys = str(inp.get("keys", "")).strip().lower().replace(" ", "")
@@ -1058,6 +1069,46 @@ class AgentLoop:
             spent = (time.monotonic() - t0) * 1000
             self.timer.add("act", spent - (self.timer.ms.get("observe", 0.0) - o0) - (self._wait_ms - w0))
 
+    def _check_typed(self, el, text: str, enter: bool) -> str:
+        """1.0: after typing, read the box again on the new screen. Says so only when Windows shows the
+        box's text (many web editors don't); never for hidden or sensitive fields."""
+        if enter or el.is_password or el.is_secret or not text.strip():
+            return ""
+        scr = self.last_screen
+        if scr is None:
+            return ""
+        same = [e for e in scr.elements if e.ctype == el.ctype and e.label == el.label and e.editable]
+        if not same:
+            return ""
+        cx, cy = el.center
+        new = min(same, key=lambda e: abs(e.center[0] - cx) + abs(e.center[1] - cy))
+        if not new.value:
+            return ""
+        want = " ".join(text.split()).lower()[:40]
+        if want and want in " ".join(new.value.split()).lower():
+            self.timer.verified = getattr(self.timer, "verified", 0) + 1
+            return f"Check: the text is in [{new.id}] now."
+        return (f"Check: [{new.id}] doesn't show the typed text; it may not have worked. "
+                "Look at the screen and try another way (click the box first, or press_keys).")
+
+    def _learn(self, name: str, inp: dict, before, r: "Result") -> None:
+        """1.0 (idea from harness2): a failed step becomes a one-line lesson for this app."""
+        if self.lessons is None or not r.is_error or before is None:
+            return
+        first = r.text.split("\n", 1)[0]
+        if first.startswith(("The user did not approve", "Refused:", "Skipped:", "System actions are switched off")):
+            return
+        target = ""
+        try:
+            el = before.element(int(inp.get("element_id", 0) or 0))
+        except (TypeError, ValueError):
+            el = None
+        if el is not None and not (el.is_password or el.is_secret):
+            target = f'{el.ctype} "{el.label}"' if el.label else el.ctype
+        app = lessons_mod.app_key(before.app_label, before.process)
+        if self.lessons.add(app, lessons_mod.make_lesson(name, target, first)):
+            self.log("system", f"Lesson saved for {before.app_label}: {name} failed ({first[:60]})")
+
     def _waited(self, ms: float) -> None:
         self._wait_ms += ms
         self.timer.add("wait", ms)
@@ -1073,13 +1124,22 @@ class AgentLoop:
         self.timer.acted(getattr(dev, "last_how", "") or "")
 
     def _notes_for(self, screen) -> str:
-        if not getattr(self, "notes", None) or screen is None:
+        if screen is None:
             return ""
-        key = appnotes.match(self.notes, screen.app_label, screen.process, screen.title, getattr(screen, "url", ""))
-        if key is None or key in self.notes_sent:
-            return ""
-        self.notes_sent.add(key)
-        return appnotes.block(key, self.notes)
+        out = []
+        if self.lessons is not None:
+            app = lessons_mod.app_key(screen.app_label, screen.process)
+            if "lessons:" + app not in self.notes_sent:
+                self.notes_sent.add("lessons:" + app)
+                b = self.lessons.block(app)
+                if b:
+                    out.append(b)
+        if getattr(self, "notes", None):
+            key = appnotes.match(self.notes, screen.app_label, screen.process, screen.title, getattr(screen, "url", ""))
+            if key is not None and key not in self.notes_sent:
+                self.notes_sent.add(key)
+                out.insert(0, appnotes.block(key, self.notes))
+        return "\n\n".join(out)
 
     def _write_timing(self, ok: bool) -> None:
         if self.on_timing is None or not self.timer.steps:
