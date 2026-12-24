@@ -1,0 +1,14 @@
+{
+  "feature_name": "speed-1.0.1",
+  "created_at": "2026-12-24T03:05:00Z",
+  "updated_at": "2026-12-24T03:40:00Z",
+  "language": "en",
+  "phase": "implemented-awaiting-windows-verification",
+  "approvals": {
+    "requirements": {"generated": true, "approved": true},
+    "design": {"generated": true, "approved": true},
+    "tasks": {"generated": true, "approved": true}
+  },
+  "ready_for_implementation": true,
+  "notes": "User picked 'Top 3 fixes' (23 Dec 7:37 PM IST), approved the 5-fix list ('Haan, theek hai', 24 Dec 8:25 AM IST) and said 'Build karo' (24 Dec 8:30 AM IST). Publish waits for his yes."
+}

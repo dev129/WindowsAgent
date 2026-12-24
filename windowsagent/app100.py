@@ -11,7 +11,7 @@ from pathlib import Path
 
 import wx
 
-from . import known, lessons, meetbrief
+from . import known, lessons, meetbrief, replay
 from .config import app_dir
 from .phonebox import PhoneApprover
 
@@ -37,6 +37,8 @@ class App100:
     def init100(self):
         self.lessons = lessons.Lessons(app_dir() / "lessons.json")
         self.loop.lessons = self.lessons
+        self.replays = replay.ReplayStore(app_dir())  # 1.0.1: "yaad se" tasks
+        self.loop.replays = self.replays
         self.phone = PhoneApprover(lambda: self.settings.phonebox_url)
         self.gate.phone = lambda what: self.phone.ask(what) if self.settings.phonebox_on else None
         self.instant.hooks["known_add"] = self._known_add

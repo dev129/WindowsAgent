@@ -254,7 +254,7 @@ def test_wake_migration_v6_to_v7(tmp_path):
     (tmp_path / "settings.json").write_text(json.dumps({"schema": 6, "wake_phrases": "hey rovy, ok rovy"}))
     st = C.Settings(tmp_path)
     assert st.wake_phrases == ["friday", "hi rovy", "hey rovy", "ok rovy"]
-    assert json.loads((tmp_path / "settings.json").read_text())["schema"] == 8
+    assert json.loads((tmp_path / "settings.json").read_text())["schema"] == 9  # 1.0.1 effort step
     (tmp_path / "settings.json").write_text(json.dumps({"schema": 6, "wake_phrases": "suno rovy", "voice_on": False}))
     st = C.Settings(tmp_path)
     assert st.wake_phrases == ["friday", "suno rovy"] and st.voice_on is False  # his own choices stay

@@ -33,7 +33,7 @@ class TypingDevice(FakeDevice):
 
 
 def test_version_is_1_0():
-    assert VERSION == "1.0.0"
+    assert VERSION == "1.0.1"
 
 
 def big_screen():

@@ -14,7 +14,43 @@ def should_fall_back(e: ApiError) -> bool:
     request or a missing key do not (another model would fail the same way or hide the real problem)."""
     if e.type in ("no_api_key",):
         return False
-    return e.status == 429 or e.status >= 500 or (e.status == 0 and e.type == "connection_error")
+    return e.status == 429 or e.status >= 500 or (e.status == 0 and e.type in ("connection_error", "timeout"))
+
+
+# 1.0.1: a model that just failed with busy / limit / timeout is skipped for a while, so the next
+# tasks start on the backup straight away instead of waiting on it again.
+BUSY_FOR_S = 600.0
+_busy_until: dict[str, float] = {}
+
+
+def mark_busy(model: str, now: float, for_s: float = BUSY_FOR_S) -> None:
+    if model:
+        _busy_until[model.strip()] = now + for_s
+
+
+def is_busy(model: str, now: float) -> bool:
+    t = _busy_until.get((model or "").strip())
+    if t is None:
+        return False
+    if now >= t:
+        _busy_until.pop(model.strip(), None)
+        return False
+    return True
+
+
+def clear_busy() -> None:
+    _busy_until.clear()
+
+
+def reason(e: ApiError) -> str:
+    """His words for why the model was left (shown in the chat)."""
+    if e.status == 429:
+        return "limit poori ho gayi"
+    if e.status >= 500:
+        return "server busy hai"
+    if e.type == "timeout":
+        return "jawab time pe nahi aaya"
+    return "net nahi mil raha"
 
 
 def strip_gemini_parts(messages: list[dict]) -> int:

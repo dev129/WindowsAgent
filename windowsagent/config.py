@@ -13,7 +13,7 @@ DEFAULT_MODELS = {"claude": "claude-opus-5-5", "gemini": "gemini-helium", "ollam
 PROVIDERS = ("gemini", "claude", "ollama")
 PROVIDER_NAMES = {"gemini": "Gemini", "claude": "Claude", "ollama": "Ollama (local)"}
 NEEDS_KEY = {"gemini": True, "claude": True, "ollama": False}
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")  # 1.0.1: minimal first, the fastest
 LANGUAGES = ("hinglish", "english", "hindi", "auto")
 SPEEDS = ("default", "fast")
 VOICE_ENGINES = ("live", "classic")
@@ -170,8 +170,11 @@ class Settings:
         self._d[k] = v
         self._save()
 
-    effort = property(lambda s: s._get("effort", "low") if s._get("effort", "low") in EFFORTS else "low",
-                      lambda s, v: s._set("effort", v if v in EFFORTS else "low"))
+    effort = property(lambda s: s._get("effort", "minimal") if s._get("effort", "minimal") in EFFORTS else "minimal",
+                      lambda s, v: s._set("effort", v if v in EFFORTS else "minimal"))
+    # 1.0.1: one model call never runs longer than this; then Friday moves to the backup model
+    call_limit_s = property(lambda s: max(10, min(120, int(s._get("call_limit_s", 25) or 25))),
+                            lambda s, v: s._set("call_limit_s", max(10, min(120, int(v or 25)))))
     screenshots = property(lambda s: bool(s._get("screenshots", False)), lambda s, v: s._set("screenshots", bool(v)))
     max_steps = property(lambda s: max(5, min(150, int(s._get("max_steps", 40)))),
                          lambda s, v: s._set("max_steps", max(5, min(150, int(v)))))
@@ -232,7 +235,7 @@ class Settings:
                      lambda s, v: s._set("speed", v if v in SPEEDS else "default"))
     custom_instructions = property(lambda s: str(s._get("custom_instructions", ""))[:2000],
                                    lambda s, v: s._set("custom_instructions", str(v or "").strip()[:2000]))
-    effective_effort = property(lambda s: "low" if s.speed == "fast" else s.effort)
+    effective_effort = property(lambda s: "minimal" if s.speed == "fast" else s.effort)
 
     # 0.9: NVIDIA for plain questions (his option B), OpenUltron features, calm blue HUD
     plain_answers = property(lambda s: bool(s._get("plain_answers", True)), lambda s, v: s._set("plain_answers", bool(v)))
@@ -283,9 +286,9 @@ class Settings:
     def migrate(self) -> None:
         """One-time moves for older settings files (0.2.x -> 0.3.0)."""
         if not self._d:  # 0.12: a brand-new settings file starts on today's defaults ("friday")
-            self._d["schema"] = 8
+            self._d["schema"] = 9
             return
-        changed = int(self._d.get("schema", 1)) < 8
+        changed = int(self._d.get("schema", 1)) < 9
         if int(self._d.get("schema", 1)) < 3:
             if self._d.get("model_gemini") == "gemini-3.8-flash":
                 self._d["model_gemini"] = "gemini-helium"
@@ -312,6 +315,10 @@ class Settings:
             if "friday" not in low and any("rovy" in w for w in low):  # his own other words stay as they are
                 self._d["wake_phrases"] = ", ".join(["friday"] + words)
             self._d["schema"] = 8
+        if int(self._d.get("schema", 1)) < 9:  # 1.0.1: the old default "low" becomes "minimal" (faster)
+            if self._d.get("effort", "low") == "low":
+                self._d["effort"] = "minimal"
+            self._d["schema"] = 9
         if changed:
             try:
                 self._save()

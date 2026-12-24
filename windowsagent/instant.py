@@ -425,7 +425,51 @@ def _open(m):
     return InstantAction("open", {"name": name}) if _app_ok(name) or name in SITES else None
 
 
+# 1.0.1: greetings and thanks get a reply at once, with no AI call (the "hi" that took minutes on 23 Dec)
+_SMALL = [
+    ("greet", re.compile(r"(?:hi+|hello+|hey+|helo|hlo|namaste|namaskar|ram ram|jai shree krishna|salaam|"
+                         r"good (?:morning|afternoon|evening)|gm|suprabhat)(?: (?:friday|rovy|dost|ji|sir))?")),
+    ("thanks", re.compile(r"(?:thanks?|thank you|thank u|thx|ty|shukriya|dhanyavaad|dhanyawad|bahut badhiya|"
+                          r"badhiya|nice|great|awesome|perfect|good job|well done)(?: (?:friday|rovy|dost|ji|sir))?")),
+    ("how", re.compile(r"(?:kaise ho|kaisa hai|kya haal hai|kya haal|how are you|how r u|sab theek|sab badhiya)"
+                       r"(?: (?:friday|rovy|dost|ji|sir))?")),
+    ("ack", re.compile(r"(?:ok|okay|okk+|theek hai|thik hai|accha|achha|acha|hmm+|haan theek|cool|done)")),
+    ("bye", re.compile(r"(?:bye|bye bye|good night|gn|alvida|chalo bye|tata|see you)(?: (?:friday|rovy|dost|ji|sir))?")),
+]
+
+
+def smalltalk(t: str) -> str | None:
+    """Kind of small talk for an already-normalized line, or None."""
+    t = " ".join(re.sub(r"[^\w\s]", " ", t).split())
+    for kind, pat in _SMALL:
+        if pat.fullmatch(t):
+            return kind
+    return None
+
+
+def smalltalk_reply(kind: str, now: dt.datetime | None = None) -> str:
+    h = (now or dt.datetime.now()).hour
+    part = "Good morning" if 4 <= h < 12 else ("Good afternoon" if 12 <= h < 17 else "Good evening")
+    return {
+        "greet": f"{part}! Bolo, kya karna hai?",
+        "thanks": "Koi baat nahi! Aur kuch?",
+        "how": "Main badhiya, tum batao. Kya karna hai?",
+        "ack": "👍",
+        "bye": "Theek hai, bye! Zaroorat ho toh Alt+Space dabao ya \"friday\" bolo.",
+    }.get(kind, "Haan, bolo?")
+
+
 def parse(text: str, now: dt.datetime | None = None) -> InstantAction | None:
+    """Instant command for the text, else small talk (1.0.1), else None."""
+    a = _parse(text, now)
+    if a is not None:
+        return a
+    t = normalize(text)
+    small = smalltalk(t) if t and len(t) <= 120 else None
+    return InstantAction("smalltalk", {"kind": small}) if small else None
+
+
+def _parse(text: str, now: dt.datetime | None = None) -> InstantAction | None:
     t = normalize(text)
     if not t or len(t) > 120:
         return None
@@ -535,6 +579,8 @@ class InstantRunner:
 
     def _run1(self, a: InstantAction) -> str | None:
         k, g = a.kind, a.args
+        if k == "smalltalk":
+            return smalltalk_reply(g.get("kind", ""))
         if k in self.hooks:
             return self.hooks[k](g)
         if k == "weather":

@@ -226,7 +226,8 @@ def test_speed_custom_language(tmp_path):
     s.speed, s.custom_instructions, s.reply_language = "fast", "  Hamesha Chrome use karo.  ", "auto"
     t = loop.system_blocks()[1]["text"]
     assert tools.SPEED_RULE in t and "Hamesha Chrome use karo." in t and "same language" in t
-    assert s.effective_effort == "low" and loop.request_body([])["output_config"]["effort"] == "low"
+    want = "minimal" if s.provider == "gemini" else "low"  # 1.0.1: fast mode = minimal thinking
+    assert s.effective_effort == "minimal" and loop.request_body([])["output_config"]["effort"] == want
     s.speed, s.effort = "default", "high"
     assert s.effective_effort == "high"
     s.speed, s.follow_up_s = "turbo", 99

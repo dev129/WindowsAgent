@@ -159,17 +159,21 @@ class GeminiVoice:
                 {"inlineData": {"mimeType": mime, "data": base64.b64encode(wav).decode("ascii")}}]}],
             "generationConfig": {"temperature": 0, "maxOutputTokens": 256},
         }
-        if not self.no_thinking:
-            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
+        if not self.no_thinking:  # 1.0.1: "minimal" is the fastest; "low" if the model refuses it
+            level = "low" if getattr(self, "minimal_rejected", False) else "minimal"
+            body["generationConfig"]["thinkingConfig"] = {"thinkingLevel": level}
         return body
 
     def transcribe(self, wav: bytes, follow_up: bool = False, mime: str = "audio/wav") -> str:
         key = self.key()
         if not key:
             raise VoiceError("Voice ke liye Settings mein Gemini API key daalo.")
-        for _ in range(2):
+        for _ in range(3):
             code, text = self.post(self._url(self.stt_model()), key, self.stt_body(wav, follow_up, mime))
             if code == 400 and not self.no_thinking and "thinking" in text.lower():
+                if not getattr(self, "minimal_rejected", False):
+                    self.minimal_rejected = True
+                    continue
                 self.no_thinking = True
                 continue
             break
@@ -260,6 +264,7 @@ class Speaker:
         self.speaking = threading.Event()
         self._q: queue.Queue[str] = queue.Queue()
         self._gemini_failed = 0
+        self._gen = 0  # 1.0.1: Stop bumps this; a reply started before the Stop drops its unspoken sentences
         self.timings_left = 3  # log the first few timings so live vs classic can be compared
         threading.Thread(target=self._run, name="speaker", daemon=True).start()
 
@@ -272,6 +277,7 @@ class Speaker:
         return self._q.empty() and not self.speaking.is_set()
 
     def stop(self) -> None:
+        self._gen += 1
         while not self._q.empty():
             try:
                 self._q.get_nowait()
@@ -295,6 +301,9 @@ class Speaker:
 
     def speak_now(self, t: str) -> str:
         """Returns which engine spoke: "gemini", "windows" or ""."""
+        chunks = split_sentences(t)
+        if self.gemini is not None and self._gemini_failed < 3 and len(chunks) > 1:
+            return self._speak_chunks(chunks, self._gen)
         if self.gemini is not None and self._gemini_failed < 3:
             try:
                 t0 = time.monotonic()
@@ -314,6 +323,74 @@ class Speaker:
             return "windows"
         except Exception:
             return ""
+
+
+    def _speak_chunks(self, chunks: list[str], gen: int) -> str:
+        """1.0.1: the first sentence's audio is made at once and played while the next ones are made, so
+        speaking starts after one short sentence, not after the whole reply (5.4 s seen on 23 Dec)."""
+        n = len(chunks)
+        out: list = [None] * n
+        ready = [threading.Event() for _ in range(n)]
+
+        def make(i: int) -> None:
+            try:
+                out[i] = ("ok", self.gemini.tts(chunks[i]))
+            except Exception as e:  # noqa: BLE001 - falls back to the Windows voice
+                out[i] = ("err", e)
+            finally:
+                ready[i].set()
+
+        def halted() -> bool:
+            return self._gen != gen
+
+        def wait_for(i: int) -> bool:
+            end = time.monotonic() + 60
+            while not ready[i].wait(0.1):
+                if halted() or time.monotonic() > end:
+                    return False
+            return True
+
+        t0 = time.monotonic()
+        threading.Thread(target=make, args=(0,), name="tts-0", daemon=True).start()
+        for i in range(n):
+            if i + 1 < n:
+                threading.Thread(target=make, args=(i + 1,), name=f"tts-{i + 1}", daemon=True).start()
+            got = wait_for(i)
+            if halted():
+                return "gemini" if i else ""
+            if not got or out[i] is None or out[i][0] != "ok":
+                err = out[i][1] if out[i] else "no audio in 60 s"
+                self._gemini_failed += 1
+                if self._gemini_failed == 1:
+                    self.log(f"Gemini voice nahi chali ({err}); Windows ki awaaz use kar raha hoon.")
+                try:
+                    self.sapi_say(" ".join(chunks[i:]))
+                    return "windows"
+                except Exception:
+                    return "gemini" if i else ""
+            if i == 0 and self.timings_left > 0:
+                self.timings_left -= 1
+                self.log(f"Purani voice: pehli line ki awaaz {time.monotonic() - t0:.1f} sec mein bani.")
+            if halted():
+                return "gemini"
+            self.play_wav(out[i][1])
+        self._gemini_failed = 0
+        return "gemini"
+
+
+_SENT = re.compile(r"(?<=[.!?।])\s+")
+
+
+def split_sentences(text: str, first_min: int = 12, most: int = 4) -> list[str]:
+    """Sentences to speak one by one: a very short first one is joined to the next, at most `most` parts."""
+    parts = [p.strip() for p in _SENT.split((text or "").strip()) if p.strip()]
+    if not parts:
+        return []
+    while len(parts) > 1 and len(parts[0]) < first_min:
+        parts[0:2] = [parts[0] + " " + parts[1]]
+    if len(parts) > most:
+        parts = parts[: most - 1] + [" ".join(parts[most - 1:])]
+    return parts
 
 
 def _winsound_play(wav: bytes) -> None:  # pragma: no cover - Windows

@@ -89,6 +89,11 @@ def schema(st, extra: dict) -> list[dict]:
         hint="Python\nGit\nLinux", sub="One per line, up to 40. You can also say \"I already know Docker\". No passwords here")
     add("apps", "lessons_status", "status", "Lessons Friday learnt from failed steps", extra.get("lessons") or "No lessons yet.")
     add("apps", "buttons_lessons", "buttons", "", None, buttons=[{"id": "lessons_clear", "label": "Forget the lessons", "danger": True}])
+    add("apps", "replays_status", "status", "Tasks Friday remembers (done again without AI)",
+        extra.get("replays") or "None yet. A task that finishes well is remembered; say \"fresh: ...\" to skip it once.")
+    add("apps", "buttons_replays", "buttons", "", None, buttons=[{"id": "replays_clear", "label": "Forget remembered tasks", "danger": True}])
+    add("apps", "call_limit_s", "number", "Longest wait for one AI reply (seconds)", st.call_limit_s, min=10, max=120,
+        sub="After this, or at once if Gemini is busy or out of quota, Friday moves to the backup model")
     add("apps", "voice_typing", "bool", "Voice typing: Ctrl+Alt+V, speak, and it types where the cursor is", st.voice_typing,
         sub="Gemini turns your speech into text. Never in password, OTP, PIN or card boxes")
     add("apps", "meeting_brief_min", "number", "Meeting brief: minutes before each meeting (0 = off)", st.meeting_brief_min, min=0, max=60,
@@ -273,7 +278,8 @@ def apply(st, values: dict) -> dict:
         if key in v:
             setattr(st, attr.get(key, key), str(v[key] if v[key] is not None else ""))
     for key, default in (("num_ctx", st.num_ctx), ("max_steps", st.max_steps), ("checkpoint_steps", st.checkpoint_steps),
-                         ("follow_up_s", st.follow_up_s), ("meeting_brief_min", st.meeting_brief_min)):
+                         ("follow_up_s", st.follow_up_s), ("meeting_brief_min", st.meeting_brief_min),
+                         ("call_limit_s", st.call_limit_s)):
         if key in v:
             setattr(st, key, _int(v[key], default))
     for key in ("screenshots", "always_on_top", "auto_update", "voice_on", "voice_replies", "user_stop", "live_barge_in",

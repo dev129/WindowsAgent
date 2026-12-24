@@ -1677,6 +1677,8 @@ class AgentApp(wx.App, App09, App100):
             self.open_diagnostics()
             return
         action = I.parse(text)
+        if action is not None and action.kind == "smalltalk" and action.args.get("kind") == "ack" and spoken:
+            action = None  # 1.0.1: a spoken "ok" may answer Friday's last question; let the AI read it
         if action is not None:
             from_hotkey = self.from_hotkey
             self.from_hotkey = False
@@ -1877,6 +1879,8 @@ class AgentApp(wx.App, App09, App100):
                 "presets": [(k, p["label"]) for k, p in MCP_PRESETS.items()], "history": self.history_rows(),
                 "diag_report": self.last_report, "timing": self.timing_text(),
                 "lessons": self.lessons.as_text() if getattr(self, "lessons", None) else "",
+                "replays": (f"{self.replays.count()} task(s) remembered" if getattr(self, "replays", None) and self.replays.count()
+                            else ""),
                 "mcp_findings": [f.line() for f in getattr(self.mcp, "findings", [])]}
 
     def save_settings(self, values: dict):
@@ -1989,6 +1993,9 @@ class AgentApp(wx.App, App09, App100):
         elif aid == "lessons_clear":
             self.lessons.clear()
             win.status("lessons_status", "No lessons yet.")
+        elif aid == "replays_clear":
+            self.replays.clear()
+            win.status("replays_status", "None yet.")
         elif aid == "phone_test":
             say("Phone pe ek test card bhej raha hoon (50 second tak)…")
 

@@ -21,6 +21,11 @@ class TaskTimer:
         self.how: dict[str, int] = {}
         self.unchanged = 0
         self.prefetch = False
+        self.calls: list[dict] = []  # 1.0.1: each model call: model, ms, status ("ok", "503", "timeout"...)
+
+    def call(self, model: str, ms: float, status: str) -> None:
+        if len(self.calls) < 12:
+            self.calls.append({"m": str(model)[:40], "ms": round(max(0.0, ms)), "st": str(status)[:20]})
 
     def add(self, phase: str, ms: float) -> None:
         self.ms[phase] = self.ms.get(phase, 0.0) + max(0.0, ms)
@@ -37,7 +42,8 @@ class TaskTimer:
                 "backup": backup, "steps": self.steps, "total_ms": round(total),
                 "first_action_ms": None if self.first_action_ms is None else round(self.first_action_ms),
                 **{f"{p}_ms": round(self.ms.get(p, 0.0)) for p in PHASES},
-                "how": dict(self.how), "unchanged": self.unchanged, "prefetch": self.prefetch}
+                "how": dict(self.how), "unchanged": self.unchanged, "prefetch": self.prefetch,
+                "calls": list(self.calls)}
 
 
 def append(path: Path, rec: dict, keep: int = KEEP) -> None:
@@ -74,7 +80,22 @@ def summary(recs: list[dict], n: int = 10) -> dict | None:
             "model_s": sum(r.get("model_ms") or 0 for r in recs) / steps / 1000,
             "observe_s": sum(r.get("observe_ms") or 0 for r in recs) / steps / 1000,
             "act_s": sum(r.get("act_ms") or 0 for r in recs) / steps / 1000,
-            "steps": steps / len(recs), "background": bg, "real": real}
+            "steps": steps / len(recs), "background": bg, "real": real, **_call_stats(recs)}
+
+
+def _call_stats(recs: list[dict]) -> dict:
+    """1.0.1: the slowest model call and the errors behind slow tasks, from the per-call log."""
+    calls = [c for r in recs for c in (r.get("calls") or []) if isinstance(c, dict)]
+    if not calls:
+        return {}
+    slow = max(calls, key=lambda c: c.get("ms") or 0)
+    bad: dict[str, int] = {}
+    for c in calls:
+        st = str(c.get("st") or "")
+        if st and st != "ok":
+            bad[st] = bad.get(st, 0) + 1
+    return {"slowest_s": (slow.get("ms") or 0) / 1000, "slowest_model": slow.get("m", ""),
+            "slowest_status": slow.get("st", ""), "problems": bad}
 
 
 def summary_text(s: dict | None) -> str:
@@ -86,4 +107,14 @@ def summary_text(s: dict | None) -> str:
         bg = f" · {s['background']} of {s['background'] + s['real']} actions without moving your mouse"
     return (f"Last {s['n']} task(s): {first}model {s['model_s']:.1f} s/step · reading the screen "
             f"{s['observe_s']:.1f} s/step · acting {s['act_s']:.1f} s/step · {s['steps']:.1f} steps, "
-            f"{s['total_s']:.0f} s per task{bg}")
+            f"{s['total_s']:.0f} s per task{bg}{_calls_text(s)}")
+
+
+def _calls_text(s: dict) -> str:
+    if s.get("slowest_s") is None:
+        return ""
+    out = f" · slowest call {s['slowest_s']:.1f} s ({s.get('slowest_model', '')}, {s.get('slowest_status', '')})"
+    probs = s.get("problems") or {}
+    if probs:
+        out += " · problems: " + ", ".join(f"{k} x{v}" for k, v in sorted(probs.items()))
+    return out

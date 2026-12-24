@@ -12,7 +12,7 @@ import traceback
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from . import appnotes, backup, guide as guide_mod, secrets_mask, timing
+from . import appnotes, backup, guide as guide_mod, replay as replay_mod, secrets_mask, timing
 from . import known as known_mod, lessons as lessons_mod
 from . import overlay as overlay_mod
 from . import gate as G
@@ -72,6 +72,9 @@ class _WatchedGate:
         return getattr(self._g, name)
 
     def _wrap(self, fn, *a):
+        rec = getattr(self._loop, "_rec", None)
+        if rec is not None:  # 1.0.1: a task that needed him is never replayed without him
+            rec.poison("needed you")
         w = self._loop.interrupt
         if w is not None:
             w.disarm()
@@ -109,6 +112,9 @@ class AgentLoop:
         self.gate = _WatchedGate(gate, self)
         self.arranger, self.memory, self.reminders, self.skills = arranger, memory, reminder_store, skills
         self.lessons = None  # 1.0: lessons.Lessons, set by the app
+        self.replays = None  # 1.0.1: replay.ReplayStore, set by the app ("yaad se")
+        self._rec: replay_mod.Recorder | None = None
+        self._replaying = False
         self.interrupt = interrupt
         self.calendar = calendar
         self.mcp = mcp
@@ -126,7 +132,10 @@ class AgentLoop:
         self.clients = clients or {
             "claude": ClaudeClient(lambda: settings.api_key("claude")),
             "gemini": GeminiClient(lambda: settings.api_key("gemini"), lambda: settings.model("gemini"),
-                                   lambda: settings.effective_effort),
+                                   lambda: settings.effective_effort,
+                                   deadline=lambda: float(getattr(settings, "call_limit_s", 25) or 0),
+                                   fail_fast=lambda: self._has_gemini_backup(),
+                                   stopped=lambda: bool(self._stop_reason)),
             "ollama": OllamaClient(lambda: settings.ollama_url, lambda: settings.model("ollama"),
                                    lambda: settings.num_ctx),
         }
@@ -187,7 +196,10 @@ class AgentLoop:
     # ------------------------------------------------------------------ main loop
 
     def run_task(self, task: str, from_current: bool = True) -> None:
+        fresh, task = replay_mod.wants_fresh(task)  # 1.0.1: "fresh: ..." skips the replay once
         self.task = task
+        self._rec = None
+        self._replaying = False
         self.last_screen: Screen | None = None
         self.soft_override: tuple[int, str] | None = None
         self.pending_note = ""
@@ -210,6 +222,7 @@ class AgentLoop:
             self.client = self.clients[provider]
             self.__dict__.pop("_chain", None)
             self.backup_used = ""
+            self._skip_busy_primary()
             self.masked = 0
             if provider != "ollama" and not self.settings.api_key(provider):
                 raise Stopped(f"Add your {self.client.name} API key in Settings first.")
@@ -221,12 +234,25 @@ class AgentLoop:
             now = self.now().strftime("%a %d %b %Y, %H:%M")
             first = self.observe()
             self.timer.prefetch = bool(getattr(self.device, "used_prefetch", False))
+            replay_note = ""
+            if self.replays is not None and not self.guide:
+                if not fresh:
+                    done = self._try_replay(task)
+                    if done is True:
+                        entry = self.replays.get(task) or {}
+                        summary, ok = (entry.get("summary") or "Done.") + " (yaad se, bina AI ke)", True
+                        return
+                    if done:  # a note: some steps ran, the AI goes on from here
+                        replay_note = done
+                        first = self.observe()
+                if replay_mod.task_cacheable(task) and not replay_note:  # a half-replayed task isn't a full recipe
+                    self._rec = replay_mod.Recorder()
             context = self.context_block(task)
             notes = self._notes_for(self.last_screen)
             if notes:
                 context = (context + "\n\n" + notes).strip()
             self.last_sent = first.text
-            intro = (f"Task from the user: {task}\n"
+            intro = (f"Task from the user: {task}\n" + (f"{replay_note}\n" if replay_note else "")
                      + ("(Asked with the hotkey while this window was open; \"this\" or \"here\" means this window.)\n"
                         if from_current else "")
                      + f"Laptop time: {now}\n"
@@ -252,8 +278,10 @@ class AgentLoop:
                 self._status(f"Thinking · step {step}/{max_steps}")
                 self.timer.steps = step
                 t0 = time.monotonic()
-                resp = self._create(self.request_body(messages))
-                self.timer.add("model", (time.monotonic() - t0) * 1000)
+                try:
+                    resp = self._create(self.request_body(messages))
+                finally:  # 1.0.1: a stopped or failed call's wait counts too
+                    self.timer.add("model", (time.monotonic() - t0) * 1000)
                 self._check_stop()
                 self._track(resp.get("usage") or {})
                 content = sanitize_for_replay(resp.get("content") or [])
@@ -329,6 +357,13 @@ class AgentLoop:
         finally:
             if self.interrupt is not None:
                 self.interrupt.disarm()
+            if ok and self._rec is not None and self.replays is not None:
+                try:
+                    if self.replays.keep(task, self._rec, summary):
+                        self.log("system", "Ye kaam yaad kar liya: agli baar bina AI ke, turant hoga.")
+                except Exception:  # noqa: BLE001 - only a speed-up
+                    pass
+            self._rec = None
             if summary:
                 self.log("agent", ("✅ " if ok else "⚠️ ") + summary)
             self._log_usage()
@@ -340,23 +375,113 @@ class AgentLoop:
             except Exception:
                 pass
 
-    def _create(self, body: dict) -> dict:
-        """One model call, moving down the backup chain (0.9) on a limit, server or network error."""
+    def _try_replay(self, task: str):
+        """1.0.1: runs a kept recipe. True = done with no AI call; a str = note for the AI (some steps ran,
+        then something didn't match); None = nothing kept for this request."""
+        entry = self.replays.get(task)
+        if not entry:
+            return None
+        steps = entry.get("steps") or []
+        self.log("system", f"⚡ Ye kaam pehle kiya tha, yaad se kar raha hoon ({len(steps)} steps)…")
+        self._status("Yaad se kar raha hoon")
+        done_lines: list[str] = []
+        self._replaying = True
         try:
-            return self.client.create_message(body)
+            for i, st in enumerate(steps):
+                self._check_stop()
+                tool = str(st.get("tool", ""))
+                inp = dict(st.get("inp") or {})
+                if tool not in replay_mod.ATOMIC:
+                    return self._replay_failed(task, done_lines, f"step {i + 1} is not a plain action")
+                want = str(st.get("proc") or "")
+                have = (getattr(self.last_screen, "process", "") or "").lower() if self.last_screen else ""
+                if tool not in replay_mod.OPENERS and (not want or want != have):
+                    return self._replay_failed(task, done_lines,
+                                               f"step {i + 1} needs {want or 'its app'} in front, not {have or 'this window'}")
+                d = st.get("el")
+                if d:
+                    el = replay_mod.find(self.last_screen, d)
+                    if el is None:
+                        return self._replay_failed(task, done_lines,
+                                                   f"step {i + 1}: {d.get('ctype', '')} \"{d.get('name') or d.get('aid')}\" not on the screen")
+                    inp[replay_mod.ELEMENT_TOOLS[tool]] = el.id
+                self.timer.steps = i + 1
+                r = self.timed_execute(tool, inp)
+                if r.is_error:
+                    return self._replay_failed(task, done_lines, f"step {i + 1} ({tool}) failed: {r.text.split(chr(10), 1)[0]}")
+                self.timer.acted("replay")
+                done_lines.append(f"{i + 1}. {tool}")
+        finally:
+            self._replaying = False
+        self.replays.hit(task)
+        return True
+
+    def _replay_failed(self, task: str, done_lines: list[str], why: str) -> str:
+        self.replays.miss(task)
+        self.log("system", f"Yaad wala tareeka yahan nahi chala ({why}), ab AI se aage kar raha hoon.")
+        did = ", ".join(done_lines) if done_lines else "nothing yet"
+        return (f"(Friday first tried a saved recipe for this task. Steps already done: {did}. Then {why}. "
+                "Continue from the current window below; don't repeat steps that worked.)")
+
+    def _has_gemini_backup(self) -> bool:
+        """1.0.1: a second Gemini model is set up, so a busy/limit/timeout error should move to it at once."""
+        st = self.settings
+        if getattr(st, "provider", "") != "gemini" or not bool(getattr(st, "backup_chain", True)):
+            return False
+        b = str(getattr(st, "backup_model", backup.BACKUP_GEMINI) or "").strip()
+        return bool(b) and b != st.model("gemini").strip()
+
+    def _client_model(self, client) -> str:
+        m = getattr(client, "_model", None)
+        try:
+            return str(m() if callable(m) else (m or getattr(client, "name", "")))
+        except Exception:
+            return getattr(client, "name", "")
+
+    def _skip_busy_primary(self) -> None:
+        """1.0.1: if his main Gemini model failed (busy, limit, no answer) in the last 10 minutes, start
+        this task on the backup right away instead of waiting on the busy model again."""
+        st = self.settings
+        if st.provider != "gemini" or not self._has_gemini_backup():
+            return
+        if not backup.is_busy(st.model("gemini"), time.monotonic()):
+            return
+        nxt = self._next_backup()
+        if nxt is None:
+            return
+        name, client = nxt
+        self.log("system", f"{st.model('gemini')} abhi busy tha, isliye seedha {name} se kar raha hoon.")
+        self.client = client
+        self.backup_used = name
+
+    def _create(self, body: dict) -> dict:
+        """One model call, moving down the backup chain (0.9) on a limit, server, network or time-limit
+        error. 1.0.1: every call goes into the timing log with its model and result."""
+        model = self._client_model(self.client)
+        t0 = time.monotonic()
+        try:
+            resp = self.client.create_message(body)
         except ApiError as e:
+            self.timer.call(model, (time.monotonic() - t0) * 1000, e.type if e.status == 0 else str(e.status))
             if not backup.should_fall_back(e):
                 raise
+            self._check_stop()  # 1.0.1: Stop pressed meanwhile: don't start the backup
+            if self.client is self.clients.get("gemini"):
+                backup.mark_busy(model, time.monotonic())
             nxt = self._next_backup()
             if nxt is None:
                 raise
             name, client = nxt
             backup.strip_gemini_parts(body.get("messages") or [])
-            why = "limit poori ho gayi" if e.status == 429 else ("server busy hai" if e.status >= 500 else "net nahi mil raha")
-            self.log("system", f"{self.client.name} ki {why}, ab {name} se kaam aage badha raha hoon.")
+            self.log("system", f"{self.client.name} ki {backup.reason(e)}, ab {name} se kaam aage badha raha hoon.")
             self.client = client
             self.backup_used = name
             return self._create(body)
+        except Cancelled:
+            self.timer.call(model, (time.monotonic() - t0) * 1000, "stopped")
+            raise
+        self.timer.call(model, (time.monotonic() - t0) * 1000, "ok")
+        return resp
 
     def _next_backup(self):
         if not hasattr(self, "_chain"):
@@ -375,8 +500,10 @@ class AgentLoop:
             k = self._chain.pop(0)
             if k == "gemini-backup":
                 st = self.settings
-                return (f"Gemini ({st.backup_model})", GeminiClient(lambda: st.api_key("gemini"), lambda: st.backup_model,
-                                                                     lambda: st.effective_effort))
+                return (f"Gemini ({st.backup_model})", GeminiClient(
+                    lambda: st.api_key("gemini"), lambda: st.backup_model, lambda: st.effective_effort,
+                    deadline=lambda: float(getattr(st, "call_limit_s", 25) or 0),
+                    stopped=lambda: bool(self._stop_reason)))
             if k == "ollama" and "ollama" in self.clients:
                 return ("Ollama (is laptop pe)", self.clients["ollama"])
         return None
@@ -389,7 +516,7 @@ class AgentLoop:
             "cache_control": {"type": "ephemeral"},
             "tools": self.tool_defs(),
             "tool_choice": {"type": "auto", "disable_parallel_tool_use": True},
-            "output_config": {"effort": self.settings.effective_effort},
+            "output_config": {"effort": _api_effort(self.settings.provider, self.settings.effective_effort)},
             "messages": messages,
         }
         if body["model"] in FALLBACK_MODELS:
@@ -478,6 +605,13 @@ class AgentLoop:
     # ------------------------------------------------------------------ acting
 
     def execute(self, name: str, inp: dict) -> Result:
+        screen = self.last_screen
+        r = self._execute_inner(name, inp)
+        if self._rec is not None and not self._replaying:
+            self._rec.add(name, inp, screen, not r.is_error)
+        return r
+
+    def _execute_inner(self, name: str, inp: dict) -> Result:
         dev = self.device
         screen = self.last_screen
 
@@ -1189,6 +1323,11 @@ class AgentLoop:
 
 
 # ---------------------------------------------------------------------- message helpers
+
+def _api_effort(provider: str, effort: str) -> str:
+    """1.0.1: "minimal" is a Gemini thinking level; other providers get "low" for it."""
+    return "low" if effort == "minimal" and provider != "gemini" else effort
+
 
 def _text(t: str) -> dict:
     return {"type": "text", "text": t}

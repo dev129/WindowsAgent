@@ -227,9 +227,14 @@ class App09:
         st = self.settings
         nv = None
         if st.plain_answers and st.api_key("nvidia"):
-            nv = OpenAICompatClient("NVIDIA", lambda: st.nvidia_url, lambda: st.api_key("nvidia"), lambda: st.nvidia_model)
-        g = GeminiClient(lambda: st.api_key("gemini"), lambda: st.model("gemini"), lambda: "low")
-        grounded = AK.gemini_grounded(g._post, lambda: st.model("gemini"), lambda: st.api_key("gemini")) \
+            nv = OpenAICompatClient("NVIDIA", lambda: st.nvidia_url, lambda: st.api_key("nvidia"), lambda: st.nvidia_model,
+                                    timeout=float(st.call_limit_s))  # 1.0.1: no 2-minute waits
+        g = GeminiClient(lambda: st.api_key("gemini"), lambda: st.model("gemini"), lambda: "minimal",
+                         deadline=lambda: float(st.call_limit_s))
+
+        def limited_post(model, key, req):  # 1.0.1: the time limit for answers with Google Search too
+            return g._post_within(model, key, req, time.monotonic() + float(st.call_limit_s))
+        grounded = AK.gemini_grounded(limited_post, lambda: st.model("gemini"), lambda: st.api_key("gemini")) \
             if st.api_key("gemini") else None
         oll = None
         if st.backup_chain:

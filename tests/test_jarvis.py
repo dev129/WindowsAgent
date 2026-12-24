@@ -366,7 +366,7 @@ def test_gemini_transcribe_and_tts():
     def post(url, key, body):
         seen.append((url, key, body))
         if url.endswith("gemini-helium:generateContent"):
-            if "thinkingConfig" in body["generationConfig"] and len(seen) == 1:
+            if "thinkingConfig" in body["generationConfig"] and len(seen) <= 2:  # 1.0.1: minimal, then low
                 return 400, json.dumps({"error": {"message": "thinking level not supported"}})
             return 200, json.dumps({"candidates": [{"content": {"parts": [
                 {"text": "hidden", "thought": True}, {"text": ' "Chrome kholo, OTP 482913" '}]}}]})

@@ -128,17 +128,76 @@ class GeminiClient(LlmClient):
     MAX_ATTEMPTS = 3
 
     def __init__(self, api_key: Callable[[], str | None], model: Callable[[], str], effort: Callable[[], str],
-                 post: Callable | None = None):
+                 post: Callable | None = None, deadline: Callable[[], float] | None = None,
+                 fail_fast: Callable[[], bool] | None = None, stopped: Callable[[], bool] | None = None):
         self._key = api_key
         self._model = model
         self._effort = effort
         self._post = post or self._http_post
         self.skip_thinking_config = False
+        self.minimal_rejected = False  # 1.0.1: model said no to "minimal"; use "low" from then on
         self._synthetic_ids = 0
         self._cancelled = False
+        # 1.0.1: one call never runs longer than this (seconds); 0 or None = no limit (old behaviour)
+        self._deadline = deadline or (lambda: 0.0)
+        # 1.0.1: True when a backup model is waiting, so a busy/limit/timeout error is raised at once
+        # instead of retrying the same overloaded model
+        self._fail_fast = fail_fast or (lambda: False)
+        self._stopped = stopped or (lambda: False)  # 1.0.1: the agent's own Stop, never reset by a new call
+        self._io_timeout = 180.0
+
+    def _halted(self) -> bool:
+        if self._cancelled:
+            return True
+        try:
+            return bool(self._stopped())
+        except Exception:  # noqa: BLE001
+            return False
 
     def cancel(self) -> None:
         self._cancelled = True
+
+    def _level(self) -> str:
+        level = {"minimal": "minimal", "low": "low", "medium": "medium"}.get(self._effort(), "high")
+        return "low" if level == "minimal" and self.minimal_rejected else level
+
+    def _sleep_unless_cancelled(self, seconds: float) -> bool:
+        """Sleeps in small steps; True if Stop was pressed meanwhile (1.0.1: Stop works during waits)."""
+        steps = max(1, int(round(seconds / 0.1)))
+        for _ in range(steps):
+            if self._halted():
+                return True
+            time.sleep(seconds / steps)
+        return self._halted()
+
+    def _post_within(self, model: str, key: str, req: dict, end: float | None):
+        """Runs one HTTP post in a helper thread and waits for it, checking Stop every 0.1 s, so Stop
+        and the time limit work even while the socket is blocked (1.0.1)."""
+        if end is None:
+            return self._post(model, key, req)
+        left = end - time.monotonic()
+        if left <= 0:
+            raise ApiError(0, "timeout", f"Gemini ({model}) did not answer in time")
+        self._io_timeout = max(1.0, left)
+        box: dict = {}
+        done = threading.Event()
+
+        def run():
+            try:
+                box["r"] = self._post(model, key, req)
+            except BaseException as e:  # handed to the waiting thread
+                box["e"] = e
+            finally:
+                done.set()
+        threading.Thread(target=run, name="gemini-call", daemon=True).start()
+        while not done.wait(0.1):
+            if self._halted():
+                raise Cancelled()
+            if time.monotonic() >= end:
+                raise ApiError(0, "timeout", f"Gemini ({model}) did not answer in {self._deadline():.0f} s")
+        if "e" in box:
+            raise box["e"]
+        return box["r"]
 
     def create_message(self, body: dict) -> dict:
         key = self._key()
@@ -146,15 +205,18 @@ class GeminiClient(LlmClient):
             raise ApiError(0, "no_api_key", "Add your Gemini API key in Settings first.")
         self._cancelled = False
         model = self._model()
+        limit = float(self._deadline() or 0)
+        end = time.monotonic() + limit if limit > 0 else None
+        fast = bool(self._fail_fast())
         malformed = 0
         attempt = 0
         while True:
-            if self._cancelled:
+            if self._halted():
                 raise Cancelled()
             attempt += 1
             req = self.to_gemini(body)
-            code, text, retry_after = self._post(model, key, req)
-            if self._cancelled:
+            code, text, retry_after = self._post_within(model, key, req, end)
+            if self._halted():
                 raise Cancelled()
             if 200 <= code < 300:
                 g = json.loads(text)
@@ -169,12 +231,22 @@ class GeminiClient(LlmClient):
                 err = {}
             status = err.get("status") or f"http_{code}"
             msg = err.get("message") or text[:300]
-            if code == 400 and not self.skip_thinking_config and "thinking" in msg.lower():
-                self.skip_thinking_config = True  # model has no thinking levels; retry without
-                continue
-            if (code == 429 or code >= 500) and attempt < self.MAX_ATTEMPTS:
-                wait = _retry_delay(err) or _to_float(retry_after) or 3.0 * attempt
-                time.sleep(min(40.0, max(1.0, wait)))
+            if code == 400 and "thinking" in msg.lower():
+                if self._level() == "minimal" and not self.minimal_rejected:
+                    self.minimal_rejected = True  # 1.0.1: try "low" before dropping thinking levels
+                    attempt -= 1
+                    continue
+                if not self.skip_thinking_config:
+                    self.skip_thinking_config = True  # model has no thinking levels; retry without
+                    attempt -= 1
+                    continue
+            if (code == 429 or code >= 500) and attempt < self.MAX_ATTEMPTS and not fast:
+                wait = min(40.0, max(1.0, _retry_delay(err) or _to_float(retry_after) or 3.0 * attempt))
+                if end is not None and time.monotonic() + wait >= end:
+                    raise ApiError(code, status, ("Gemini rate limit or free quota used up: " if code == 429 else "")
+                                   + msg)
+                if self._sleep_unless_cancelled(wait):
+                    raise Cancelled()
                 continue
             if code == 429:
                 msg = "Gemini rate limit or free quota used up: " + msg
@@ -183,16 +255,17 @@ class GeminiClient(LlmClient):
     def _http_post(self, model: str, key: str, req: dict):
         url = f"{GEMINI_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
         data = json.dumps(req).encode("utf-8")
-        for io_attempt in range(1, self.MAX_ATTEMPTS + 1):
+        tries = 1 if self._fail_fast() else self.MAX_ATTEMPTS
+        for io_attempt in range(1, tries + 1):
             r = urllib.request.Request(url, data=data, method="POST",
                                        headers={"content-type": "application/json", "x-goog-api-key": key})
             try:
-                with urllib.request.urlopen(r, timeout=180) as resp:
+                with urllib.request.urlopen(r, timeout=self._io_timeout) as resp:
                     return resp.status, resp.read().decode("utf-8"), resp.headers.get("retry-after")
             except urllib.error.HTTPError as e:
                 return e.code, e.read().decode("utf-8", "replace"), e.headers.get("retry-after")
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-                if io_attempt < self.MAX_ATTEMPTS and not self._cancelled:
+                if io_attempt < tries and not self._cancelled:
                     time.sleep(1.5 * io_attempt)
                     continue
                 raise ApiError(0, "connection_error", f"Could not reach Gemini: {e}") from e
@@ -222,8 +295,7 @@ class GeminiClient(LlmClient):
 
         gen: dict = {"maxOutputTokens": 8192}
         if not self.skip_thinking_config:
-            level = {"low": "low", "medium": "medium"}.get(self._effort(), "high")
-            gen["thinkingConfig"] = {"thinkingLevel": level}
+            gen["thinkingConfig"] = {"thinkingLevel": self._level()}
         out["generationConfig"] = gen
 
         calls: dict[str, tuple[str, bool]] = {}

@@ -12,7 +12,7 @@ from windowsagent import diagnose as D, instant as I  # noqa: E402
 
 
 def test_name_and_version():
-    assert APP_NAME == "Friday" and VERSION == "1.0.0"
+    assert APP_NAME == "Friday" and VERSION == "1.0.1"
 
 
 def test_rovy_folder_is_copied_to_friday(tmp_path, monkeypatch):

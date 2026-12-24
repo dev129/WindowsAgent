@@ -245,7 +245,7 @@ class LiveSession:
                 if res.end_session:
                     self.end_after_turn = True
                 responses.append({"id": fc.get("id"), "name": fc.get("name"),
-                                  "response": {"result": safety.mask_secrets(res.text)[:2000]}})
+                                  "response": {"result": safety.mask_secrets(res.text)[:800]}})  # 1.0.1: shorter = spoken sooner
             self.ws.send_text(json.dumps({"toolResponse": {"functionResponses": responses}}))
         if "goAway" in msg:
             self.close_reason = self.close_reason or "server: going away"
