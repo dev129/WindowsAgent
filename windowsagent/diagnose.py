@@ -201,8 +201,14 @@ def gemini_probe(key: str, model: str, get: Callable = http_get):
     code, text = get(url, headers, json.dumps(body).encode())
     if code == 400 and "thinking" in text.lower():  # a model without thinking levels
         gen.pop("thinkingConfig", None)
+        PROBE_TOOK["s"] = None
+        t0 = time.monotonic()
         code, text = get(url, headers, json.dumps(body).encode())
+        PROBE_TOOK["s"] = time.monotonic() - t0  # time only the call that answered
     return code, text
+
+
+PROBE_TOOK: dict = {"s": None}
 
 
 SLOW_PING_S = 8.0  # a one-word answer slower than this means Gemini (or the internet) is slow right now
@@ -226,9 +232,12 @@ def gemini_check(key_present: bool, model: str, probe: Callable[[], tuple[int, s
         return [Check("Gemini key", FAIL, "not saved", "Settings > General: paste your key from aistudio.google.com, then Save.")]
     if probe is None:
         return [Check("Gemini key", INFO, "saved (not tested)")]
+    PROBE_TOOK["s"] = None
     t0 = clock()
     code, body = probe()
     took = max(0.0, clock() - t0)
+    if PROBE_TOOK["s"] is not None:  # the probe asked twice (no thinking levels): count the answering call
+        took = max(0.0, PROBE_TOOK["s"])
     msg = mask(_api_message(body))
     if 200 <= code < 300:
         if took > SLOW_PING_S:

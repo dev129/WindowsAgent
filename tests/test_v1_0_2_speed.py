@@ -169,3 +169,40 @@ def test_probe_asks_for_minimal_thinking_and_retries_without_it():
         return (400, '{"error":{"message":"thinking is not supported"}}') if len(sent) == 1 else (200, "{}")
     assert D.gemini_probe("k", "old-model", get=get)[0] == 200
     assert sent == [{"thinkingLevel": "minimal"}, None]
+
+
+# ---------------------------------------------------------------- review fixes
+
+def test_unchanged_is_never_said_about_a_window_that_was_cut(tmp_path):
+    w1 = screen(el(1, "Button", "AlphaButton"), title="Window one")
+    w2 = screen(el(1, "Button", "BetaButton"), title="Window two")
+    dev = FakeDevice([w1])
+    seen = []
+
+    def snapshot():  # start on window one, look_at_screen sees window two, then back to window one
+        seen.append(1)
+        return (w2 if len(seen) == 2 else w1).finalize()
+    dev.snapshot = snapshot
+    dev.capture = lambda sc: "SU1BR0U="
+    calls = [("look_at_screen", {"question": "a"}), ("click", {"element_id": 1}),
+             ("finish", {"summary": "ok", "success": True})]
+    llm = _run(tmp_path, dev, calls)
+    assert "BetaButton" in _user_texts(llm.bodies[1])[-1]  # look_at_screen really saw window two
+    last = _user_texts(llm.bodies[-1])
+    assert "unchanged since the last screen" not in last[-1] and "AlphaButton" in last[-1]
+
+
+def test_bad_id_window_is_cut_later_too(tmp_path):
+    calls = [("click", {"element_id": 99}), ("click", {"element_id": 1}), ("click", {"element_id": 1}),
+             ("finish", {"summary": "ok", "success": True})]
+    llm = _run(tmp_path, FakeDevice(_three_windows()), calls)
+    last = _user_texts(llm.bodies[-1])
+    assert "Unknown element_id 99" in last[1] and "AlphaButton" not in "\n".join(last[:-1])
+
+
+def test_probe_time_counts_only_the_call_that_answered(monkeypatch):
+    def get(url, headers, data):
+        return (400, '{"error":{"message":"thinking not supported"}}') if "thinkingConfig" in json.loads(data)["generationConfig"] else (200, "{}")
+    t = iter([0.0, 30.0])
+    res = D.gemini_check(True, "m", lambda: D.gemini_probe("k", "m", get=get), clock=lambda: next(t))
+    assert res[1].status == D.OK  # 30 s on the outer clock, but the answering call itself was instant

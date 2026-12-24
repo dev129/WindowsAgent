@@ -328,6 +328,8 @@ class AgentLoop:
                     return
                 messages.append({"role": "user", "content": results})
                 screens.compact(messages)
+                # 1.0.2: "unchanged" is only ever said about the window the model still has in full
+                self.last_sent = screens.newest()
             summary, ok = f"I hit the step limit ({max_steps}) before finishing. You can raise it in Settings.", False
         except Stopped as s:
             summary, ok = str(s) or "Stopped", False
@@ -658,8 +660,9 @@ class AgentLoop:
             return screen.element(eid) if screen else None
 
         def bad_id() -> Result:
+            txt = screen.to_prompt_text() if screen else ""
             return Result(f"Unknown element_id {inp.get('element_id')}. Use an id from the latest screen.\n"
-                          + (screen.to_prompt_text() if screen else ""), is_error=True)
+                          + txt, is_error=True, screen=txt)
 
         def approve(what: str, kind: str = "confirm") -> bool:
             self._status("Waiting for your Allow")
@@ -1358,6 +1361,10 @@ class ScreenHistory:
         text = block.get("text") or ""
         if screen and text.endswith(screen):  # keep the words before it; secrets are masked again per call
             self._new.append((block, text[: len(text) - len(screen)], screen))
+
+    def newest(self) -> str:
+        """The window text the model now has in full (the newest one)."""
+        return self._full[-1][2] if self._full else ""
 
     def compact(self, messages: list[dict]) -> None:
         if self._new:
