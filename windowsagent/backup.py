@@ -20,6 +20,13 @@ def should_fall_back(e: ApiError) -> bool:
 # 1.0.1: a model that just failed with busy / limit / timeout is skipped for a while, so the next
 # tasks start on the backup straight away instead of waiting on it again.
 BUSY_FOR_S = 600.0
+LAST_TRY_S = 60.0  # 1.0.2: the last model left gets at least this long: a slow answer beats none
+
+
+def last_try_limit(limit: float) -> float:
+    """Time limit for the last model in the chain (nothing left to fall back to)."""
+    limit = float(limit or 0)
+    return limit if limit <= 0 else max(limit, LAST_TRY_S)
 _busy_until: dict[str, float] = {}
 
 

@@ -210,7 +210,11 @@ def test_agent_screen_tools(tmp_path):
     results = [m for m in llm.bodies[-1]["messages"] if m["role"] == "user"][1:]
     texts = [r["content"][0]["content"][0]["text"] for r in results]
     assert texts[0].startswith("Drew 1 item") and ov.shown[0][0].kind == "box"
-    assert texts[1].startswith("Screenshot of the target window") and results[1]["content"][0]["content"][1]["type"] == "image"
+    assert texts[1].startswith("Screenshot of the target window")
+    # 1.0.2: the screenshot goes with the call right after it; later calls drop old screenshots
+    at_look = [m for m in llm.bodies[2]["messages"] if m["role"] == "user"][1:]
+    assert at_look[1]["content"][0]["content"][1]["type"] == "image"
+    assert all(c["type"] != "image" for c in results[1]["content"][0]["content"])
     assert "did not approve" in texts[2] and ("close", 2) not in b.calls
     assert "minimize" in texts[3] and ("min", 1) in b.calls
     assert "No open window" in texts[4]

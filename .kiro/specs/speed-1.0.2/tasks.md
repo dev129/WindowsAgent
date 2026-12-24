@@ -1,0 +1,5 @@
+- [x] 1 ScreenHistory + Result.screen + tests
+- [x] 2 last model gets 60 s + tests
+- [x] 3 speed line + Diagnostics ping + tests
+- [x] 4 version 1.0.2, update/restart tests include 1.0.1, zips repacked from 1.0.1 portable
+- [ ] 5 Windows CI, update and restart tests, fresh-eyes review, his yes to publish

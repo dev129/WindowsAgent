@@ -67,7 +67,10 @@ def load(path: Path) -> list[dict]:
 
 
 def summary(recs: list[dict], n: int = 10) -> dict | None:
-    recs = [r for r in recs if isinstance(r, dict) and r.get("steps")][-n:]
+    recs = [r for r in recs if isinstance(r, dict) and r.get("steps")]
+    if any("calls" in r for r in recs):  # 1.0.2: once 1.0.1+ tasks exist, old ones don't skew the numbers
+        recs = [r for r in recs if "calls" in r]
+    recs = recs[-n:]
     if not recs:
         return None
     steps = sum(int(r.get("steps") or 0) for r in recs) or 1
@@ -80,6 +83,8 @@ def summary(recs: list[dict], n: int = 10) -> dict | None:
             "model_s": sum(r.get("model_ms") or 0 for r in recs) / steps / 1000,
             "observe_s": sum(r.get("observe_ms") or 0 for r in recs) / steps / 1000,
             "act_s": sum(r.get("act_ms") or 0 for r in recs) / steps / 1000,
+            "wait_s": sum(r.get("wait_ms") or 0 for r in recs) / len(recs) / 1000,
+            "failed": sum(1 for r in recs if not r.get("ok")),
             "steps": steps / len(recs), "background": bg, "real": real, **_call_stats(recs)}
 
 
@@ -107,7 +112,15 @@ def summary_text(s: dict | None) -> str:
         bg = f" · {s['background']} of {s['background'] + s['real']} actions without moving your mouse"
     return (f"Last {s['n']} task(s): {first}model {s['model_s']:.1f} s/step · reading the screen "
             f"{s['observe_s']:.1f} s/step · acting {s['act_s']:.1f} s/step · {s['steps']:.1f} steps, "
-            f"{s['total_s']:.0f} s per task{bg}{_calls_text(s)}")
+            f"{s['total_s']:.0f} s per task{_wait_text(s)}{bg}{_calls_text(s)}")
+
+
+def _wait_text(s: dict) -> str:
+    """1.0.2: time spent waiting for you (Allow, a reply, a hand-off) is in the total but isn't Friday's."""
+    out = f" (of which {s['wait_s']:.0f} s waiting for you)" if s.get("wait_s", 0) >= 1 else ""
+    if s.get("failed"):
+        out += f" · {s['failed']} of {s['n']} didn't finish"
+    return out
 
 
 def _calls_text(s: dict) -> str:

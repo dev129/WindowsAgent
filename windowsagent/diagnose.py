@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 import re
 import sys
 import threading
@@ -191,11 +192,20 @@ def http_get(url: str, headers: dict | None = None, data: bytes | None = None, t
 
 
 def gemini_probe(key: str, model: str, get: Callable = http_get):
-    """A 1-word generateContent: tests the key, the model name and the quota in one go."""
+    """A 1-word generateContent: tests the key, the model name and the quota in one go. 1.0.2: asks for
+    minimal thinking (as Friday's tasks do), so its time shows how fast Gemini answers right now."""
     url = f"{GEMINI_BASE}/{urllib.parse.quote(model, safe='')}:generateContent"
-    body = {"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}],
-            "generationConfig": {"maxOutputTokens": 16}}
-    return get(url, {"content-type": "application/json", "x-goog-api-key": key}, json.dumps(body).encode())
+    headers = {"content-type": "application/json", "x-goog-api-key": key}
+    gen: dict = {"maxOutputTokens": 16, "thinkingConfig": {"thinkingLevel": "minimal"}}
+    body = {"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}], "generationConfig": gen}
+    code, text = get(url, headers, json.dumps(body).encode())
+    if code == 400 and "thinking" in text.lower():  # a model without thinking levels
+        gen.pop("thinkingConfig", None)
+        code, text = get(url, headers, json.dumps(body).encode())
+    return code, text
+
+
+SLOW_PING_S = 8.0  # a one-word answer slower than this means Gemini (or the internet) is slow right now
 
 
 def internet_probe(get: Callable = http_get):
@@ -210,15 +220,24 @@ def _api_message(body: str) -> str:
         return (body or "")[:200]
 
 
-def gemini_check(key_present: bool, model: str, probe: Callable[[], tuple[int, str]] | None) -> list[Check]:
+def gemini_check(key_present: bool, model: str, probe: Callable[[], tuple[int, str]] | None,
+                 clock: Callable[[], float] = time.monotonic) -> list[Check]:
     if not key_present:
         return [Check("Gemini key", FAIL, "not saved", "Settings > General: paste your key from aistudio.google.com, then Save.")]
     if probe is None:
         return [Check("Gemini key", INFO, "saved (not tested)")]
+    t0 = clock()
     code, body = probe()
+    took = max(0.0, clock() - t0)
     msg = mask(_api_message(body))
     if 200 <= code < 300:
-        return [Check("Gemini key", OK, "saved and working"), Check("Gemini model", OK, f"{model} answers")]
+        if took > SLOW_PING_S:
+            return [Check("Gemini key", OK, "saved and working"),
+                    Check("Gemini speed", WARN, f"{model} took {took:.1f} s for a one-word reply",
+                          "Gemini or the internet is slow right now, so tasks will be slow too. "
+                          "Try again in a few minutes, or check the Wi-Fi.")]
+        return [Check("Gemini key", OK, "saved and working"),
+                Check("Gemini model", OK, f"{model} answers in {took:.1f} s")]
     if code == 0:
         return [Check("Gemini", FAIL, f"can't reach Google's servers ({mask(body)[:120]})",
                       "Check the internet / Wi-Fi, a VPN or proxy, then run the check again.")]

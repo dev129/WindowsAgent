@@ -1,4 +1,4 @@
-"""CI only: a real older portable app (0.5.0, 0.6.0, 0.7.2, 0.8.0, 0.9.0, 0.10.1, 0.11.0, 0.12.0 or 1.0.0) updates itself to the new version, like on the laptop.
+"""CI only: a real older portable app (0.5.0, 0.6.0, 0.7.2, 0.8.0, 0.9.0, 0.10.1, 0.11.0, 0.12.0, 1.0.0 or 1.0.1) updates itself to the new version, like on the laptop.
   python upgrade_check.py before APP_DIR URL   (run with the 0.5.0 portable Python)
   python upgrade_check.py after APP_DIR        (same Python, new process)
 APP_DIR is the portable folder's app\\ folder. APPDATA must be a throw-away folder."""
@@ -17,7 +17,7 @@ if phase == "before":
     from windowsagent import updater
     from windowsagent.config import Settings
     print("installed version:", windowsagent.VERSION)
-    assert windowsagent.VERSION in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1", "0.11.0", "0.12.0", "1.0.0")
+    assert windowsagent.VERSION in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1", "0.11.0", "0.12.0", "1.0.0", "1.0.1")
     st = Settings()  # %APPDATA%\WindowsAgent (0.5.0) or %APPDATA%\Rovy (0.6.0), the way that version keeps it
     st.set_api_key("gemini", FAKE)
     st.voice_on = True
@@ -41,7 +41,7 @@ else:
            "key_same": st.api_key("gemini") == FAKE, "wake": st.wake_phrases_text, "voice_on": st.voice_on,
            "webview2": gui_web.available(), "package_from": str(Path(windowsagent.__file__).parent)}
     print("AFTER", json.dumps(res))
-    assert res["version"] not in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1", "0.11.0", "0.12.0", "1.0.0") and res["name"] == "Friday"
+    assert res["version"] not in ("0.5.0", "0.6.0", "0.7.2", "0.8.0", "0.9.0", "0.10.1", "0.11.0", "0.12.0", "1.0.0", "1.0.1") and res["name"] == "Friday"
     # 0.12: settings copied to %APPDATA%\\Friday; "friday" wakes it, the old words still work
     # a laptop that started on 0.12 (only %APPDATA%\\Friday, fresh wake words) keeps just "friday"
     started_as_friday = not (d.parent / "Rovy").is_dir() and not (d.parent / "WindowsAgent").is_dir()

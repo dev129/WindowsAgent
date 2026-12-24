@@ -59,6 +59,7 @@ class Result:
     text: str
     image_b64: str | None = None
     is_error: bool = False
+    screen: str = ""  # 1.0.2: the window text at the end of `text`, so old screens can be cut later
 
 
 class _WatchedGate:
@@ -133,7 +134,9 @@ class AgentLoop:
             "claude": ClaudeClient(lambda: settings.api_key("claude")),
             "gemini": GeminiClient(lambda: settings.api_key("gemini"), lambda: settings.model("gemini"),
                                    lambda: settings.effective_effort,
-                                   deadline=lambda: float(getattr(settings, "call_limit_s", 25) or 0),
+                                   deadline=lambda: (float(getattr(settings, "call_limit_s", 25) or 0)
+                                                     if self._has_gemini_backup()
+                                                     else backup.last_try_limit(getattr(settings, "call_limit_s", 25))),
                                    fail_fast=lambda: self._has_gemini_backup(),
                                    stopped=lambda: bool(self._stop_reason)),
             "ollama": OllamaClient(lambda: settings.ollama_url, lambda: settings.model("ollama"),
@@ -262,6 +265,9 @@ class AgentLoop:
             if first.image_b64:
                 content.append(_image(first.image_b64))
             messages: list[dict] = [{"role": "user", "content": content}]
+            screens = ScreenHistory()  # 1.0.2: only the newest screen goes to the model in full
+            screens.add(content[0], first.text)
+            screens.compact(messages)  # the first window is now the newest full one
 
             max_steps = self.settings.max_steps
             every = self.settings.checkpoint_steps
@@ -317,9 +323,11 @@ class AgentLoop:
                     r = self.timed_execute(name, inp)
                     self._learn(name, inp, before, r)
                     results.append(_tool_result(tu["id"], r.text, r.image_b64, r.is_error))
+                    screens.add(results[-1]["content"][0], r.screen)
                 if finished:
                     return
                 messages.append({"role": "user", "content": results})
+                screens.compact(messages)
             summary, ok = f"I hit the step limit ({max_steps}) before finishing. You can raise it in Settings.", False
         except Stopped as s:
             summary, ok = str(s) or "Stopped", False
@@ -502,11 +510,17 @@ class AgentLoop:
                 st = self.settings
                 return (f"Gemini ({st.backup_model})", GeminiClient(
                     lambda: st.api_key("gemini"), lambda: st.backup_model, lambda: st.effective_effort,
-                    deadline=lambda: float(getattr(st, "call_limit_s", 25) or 0),
+                    deadline=(lambda: backup.last_try_limit(getattr(st, "call_limit_s", 25))) if self._nothing_after()
+                    else (lambda: float(getattr(st, "call_limit_s", 25) or 0)),
                     stopped=lambda: bool(self._stop_reason)))
             if k == "ollama" and "ollama" in self.clients:
                 return ("Ollama (is laptop pe)", self.clients["ollama"])
         return None
+
+    def _nothing_after(self) -> bool:
+        """1.0.2: True when no other model is left in the backup chain after the one being made."""
+        return not any(k == "gemini-backup" or (k == "ollama" and "ollama" in self.clients)
+                       for k in getattr(self, "_chain", []))
 
     def request_body(self, messages: list[dict]) -> dict:
         body = {
@@ -634,7 +648,7 @@ class AgentLoop:
                 return Result(prefix + repeat_note + "\n(The window is unchanged since the last screen you got: "
                               "same text, same element ids.)")
             self.last_sent = o.text
-            return Result(prefix + repeat_note + "\n" + o.text, o.image_b64)
+            return Result(prefix + repeat_note + "\n" + o.text, o.image_b64, screen=o.text)
 
         def element(key: str = "element_id") -> UiElement | None:
             try:
@@ -783,7 +797,7 @@ class AgentLoop:
             r = after(f"Typed into [{el.id}]." + (" Pressed Enter." if enter else ""), 0.5)
             check = self._check_typed(el, text, enter)
             if check:
-                r = Result(check + "\n" + r.text, r.image_b64, r.is_error)
+                r = Result(check + "\n" + r.text, r.image_b64, r.is_error, r.screen)
             return r
 
         if name == "press_keys":
@@ -889,10 +903,10 @@ class AgentLoop:
         if name == "look_at_screen":
             o = self.observe(force_image=True)
             if not o.image_b64:
-                return Result("Could not take a screenshot of this window.\n" + o.text, is_error=True)
+                return Result("Could not take a screenshot of this window.\n" + o.text, is_error=True, screen=o.text)
             self._act("Looked at the screen")
             return Result(f"Screenshot of the target window attached. Look for: {str(inp.get('question', ''))[:200]}\n"
-                          + o.text, o.image_b64)
+                          + o.text, o.image_b64, screen=o.text)
 
         if name in ("draw_on_screen", "clear_drawing"):
             if self.overlay is None:
@@ -1149,7 +1163,8 @@ class AgentLoop:
         # the last step's own result carries the current window, in full (the model hasn't seen it)
         stopped = last.is_error or len(lines) > len([x for x in lines if x.startswith("Step ")]) or \
             sum(1 for x in lines if x.startswith("Step ")) < min(len(steps), self.MAX_STEPS)
-        return Result("\n".join(lines) + "\n\nResult of the last step that ran:\n" + last.text, last.image_b64, stopped)
+        return Result("\n".join(lines) + "\n\nResult of the last step that ran:\n" + last.text, last.image_b64, stopped,
+                      last.screen)
 
     def _step_input(self, tool: str, st: dict, plan, remap: bool):
         def num(key, default=0):
@@ -1327,6 +1342,44 @@ class AgentLoop:
 def _api_effort(provider: str, effort: str) -> str:
     """1.0.1: "minimal" is a Gemini thinking level; other providers get "low" for it."""
     return "low" if effort == "minimal" and provider != "gemini" else effort
+
+
+class ScreenHistory:
+    """1.0.2: every step used to send all the old window texts and screenshots again, so each Gemini
+    call got bigger and slower (10.9 s, 14.3 s, 14.5 s, then over 25 s on 24 Dec). Now, once a newer
+    window text has gone in, an older one shrinks to one line (app and title) and old screenshots go.
+    While the window is unchanged, the last full text stays, because the model is told to use it."""
+
+    def __init__(self):
+        self._full: list[tuple[dict, str, str]] = []  # (text block, words before the screen, screen)
+        self._new: list[tuple[dict, str, str]] = []
+
+    def add(self, block: dict, screen: str) -> None:
+        text = block.get("text") or ""
+        if screen and text.endswith(screen):  # keep the words before it; secrets are masked again per call
+            self._new.append((block, text[: len(text) - len(screen)], screen))
+
+    def compact(self, messages: list[dict]) -> None:
+        if self._new:
+            for block, before, screen in self._full:
+                block["text"] = before + _old_screen_line(screen)
+            self._full, self._new = self._new, []
+        for m in messages[:-1]:  # screenshots: only the newest message keeps one
+            if m.get("role") != "user" or not isinstance(m.get("content"), list):
+                continue
+            m["content"] = [b for b in m["content"] if b.get("type") != "image"]
+            for b in m["content"]:
+                if b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+                    kept = [c for c in b["content"] if c.get("type") != "image"]
+                    b["content"] = kept or [_text("(old screenshot removed)")]
+
+
+def _old_screen_line(screen: str) -> str:
+    lines = [ln.strip() for ln in screen.split("\n")[:8]]
+    head = [ln for ln in lines if ln.startswith(("App:", "Window:", "URL:"))][:3]
+    if not head:
+        head = [ln for ln in lines if ln and not ln.startswith("<")][:2]
+    return "(Older window, not current: " + " · ".join(head)[:240] + ". Use the newest window below.)"
 
 
 def _text(t: str) -> dict:

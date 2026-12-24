@@ -115,4 +115,4 @@ def test_guide_mode_refuses_do_steps(tmp_path):
 
 
 def test_version():
-    assert VERSION == "1.0.1"
+    assert VERSION == "1.0.2"

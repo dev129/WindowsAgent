@@ -42,6 +42,8 @@ jobs:
             dir: "Rovy"
           - zip: "https://raw.githubusercontent.com/dev129/open-friday/3879d1d/dist/Friday-1.0.0-portable.zip"
             dir: "Rovy"
+          - zip: "https://raw.githubusercontent.com/dev129/open-friday/6f45166/dist/Friday-1.0.1-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

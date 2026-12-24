@@ -49,6 +49,9 @@ jobs:
           - from: "1.0.0"
             zip: "https://raw.githubusercontent.com/dev129/open-friday/3879d1d/dist/Friday-1.0.0-portable.zip"
             dir: "Rovy"
+          - from: "1.0.1"
+            zip: "https://raw.githubusercontent.com/dev129/open-friday/6f45166/dist/Friday-1.0.1-portable.zip"
+            dir: "Rovy"
     steps:
       - uses: actions/checkout@v4
       - name: Get the ${{ matrix.from }} portable app
